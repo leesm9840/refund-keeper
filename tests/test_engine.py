@@ -316,7 +316,7 @@ def test_business_status_mocked():
     now = datetime(2026, 12, 1, 10, 0)
     assert business_status("123-45-67890", service_key="", now=now)["조회됨"] is False
     ok = business_status("1234567890", "k", fetch=lambda u, p: {"data": [{"b_stt": "계속사업자", "tax_type": "부가가치세 일반과세자", "end_dt": ""}]}, now=now)
-    assert ok["조회됨"] and ok["영업상태"] == "계속사업자" and ok["조회시각"] == "2026-12-01 10:00"
+    assert ok["조회됨"] and ok["영업상태"] == "계속사업자" and ok["조회시각"] == "2026-12-01 10:00 (KST)"
     assert ok["사업자번호"] == "123-45-*****" and "보장은 아닙니다" in ok["해석"]
     closed = business_status("1234567890", "k", fetch=lambda u, p: {"data": [{"b_stt": "폐업자", "end_dt": "20261115"}]}, now=now)
     assert closed["영업상태"] == "폐업자" and closed["폐업일"] == "20261115"
@@ -462,3 +462,14 @@ def test_server_rejects_unknown_wedding_fault():
     r = _tool("wedding_cancel")(total_cost=1000000, deposit=0, wedding_date="2027-01-01",
                                 cancel_date="2026-12-01", fault="venue")
     assert "오류" in r
+
+
+def test_business_status_time_is_kst_even_on_utc_server():
+    from datetime import datetime, timezone, timedelta
+    from engine.prepay import business_status
+    utc = datetime(2026, 12, 4, 12, 56, tzinfo=timezone.utc)
+    r = business_status("1234567890", "k", fetch=lambda u, b: {"data": [{"b_stt": "계속사업자"}]},
+                        now=utc.astimezone(timezone(timedelta(hours=9))))
+    assert r["조회시각"] == "2026-12-04 21:56 (KST)"
+    live = business_status("1234567890", "")          # 키 없음: 실제 현재 시각, 한국 시간 표기
+    assert live["조회시각"].endswith("(KST)")

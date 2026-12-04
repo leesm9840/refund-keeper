@@ -19,7 +19,9 @@ import os
 import re
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+
+KST = timezone(timedelta(hours=9))
 
 from .common import RuleError, finish, fmt, nonneg_int, parse_date, positive_int
 
@@ -171,7 +173,7 @@ def business_status(biz_no: str, service_key: str | None = None, fetch=None, now
     if len(digits) != 10:
         raise RuleError("사업자등록번호는 숫자 10자리입니다.")
     key = service_key or os.environ.get("NTS_SERVICE_KEY", "")
-    stamp = (now or datetime.now()).strftime("%Y-%m-%d %H:%M")
+    stamp = (now or datetime.now(KST)).strftime("%Y-%m-%d %H:%M") + " (KST)"
     masked = f"{digits[:3]}-{digits[3:5]}-*****"
     if not key:
         return {"구분": "사업자 상태 조회", "사업자번호": masked, "조회됨": False, "조회시각": stamp,
