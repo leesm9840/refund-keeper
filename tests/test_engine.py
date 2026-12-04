@@ -473,3 +473,23 @@ def test_business_status_time_is_kst_even_on_utc_server():
     assert r["조회시각"] == "2026-12-04 21:56 (KST)"
     live = business_status("1234567890", "")          # 키 없음: 실제 현재 시각, 한국 시간 표기
     assert live["조회시각"].endswith("(KST)")
+
+
+def test_business_status_retries_and_reports_reason_without_key():
+    import urllib.error
+    from engine.prepay import business_status
+    calls = []
+
+    def flaky(url, body):
+        calls.append(url)
+        if len(calls) < 2:
+            raise urllib.error.URLError("temporary failure for SECRETKEY")
+        return {"data": [{"b_stt": "계속사업자"}]}
+    ok = business_status("1234567890", "SECRETKEY", fetch=flaky, backoff=0)
+    assert ok["조회됨"] and len(calls) == 2
+
+    def down(url, body):
+        raise urllib.error.HTTPError(url, 503, "Service Unavailable", None, None)
+    bad = business_status("1234567890", "SECRETKEY", fetch=down, backoff=0)
+    assert not bad["조회됨"] and bad["시도횟수"] == 3 and "503" in bad["실패사유"]
+    assert "SECRETKEY" not in str(bad)

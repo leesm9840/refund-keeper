@@ -18,6 +18,7 @@ import json
 import os
 import re
 import urllib.parse
+import time
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
@@ -157,6 +158,16 @@ def closure_help(amount, method: str = "card_installment", installment_months=0,
 
 
 # ---- 국세청 사업자 상태 조회(실시간) ----
+def _safe_reason(e: Exception, secrets: tuple) -> str:
+    """실패 원인을 짧게 남긴다. 서비스키가 섞이지 않게 지운다."""
+    code = getattr(e, "code", None)
+    msg = f"{type(e).__name__}" + (f" {code}" if code else "") + f": {getattr(e, 'reason', '') or e}"
+    for sec in secrets:
+        if sec:
+            msg = msg.replace(sec, "***")
+    return msg[:160]
+
+
 NTS_URL = "https://api.odcloud.kr/api/nts-businessman/v1/status"
 
 
@@ -167,7 +178,8 @@ def _http_post(url: str, payload: dict, timeout: float = 8.0) -> dict:
         return json.loads(r.read().decode())
 
 
-def business_status(biz_no: str, service_key: str | None = None, fetch=None, now: datetime | None = None) -> dict:
+def business_status(biz_no: str, service_key: str | None = None, fetch=None, now: datetime | None = None,
+                    retries: int = 3, backoff: float = 0.7) -> dict:
     """사업자등록번호 10자리로 영업 상태를 조회한다. 실시간 값이라 조회 시각을 함께 돌려준다."""
     digits = re.sub(r"\D", "", str(biz_no or ""))
     if len(digits) != 10:
@@ -178,13 +190,22 @@ def business_status(biz_no: str, service_key: str | None = None, fetch=None, now
     if not key:
         return {"구분": "사업자 상태 조회", "사업자번호": masked, "조회됨": False, "조회시각": stamp,
                 "안내": "조회 키가 설정되지 않았습니다. 국세청 홈택스의 '사업자상태 조회'에서 직접 확인할 수 있습니다."}
-    try:
-        # 포털은 인코딩 키와 디코딩 키를 함께 준다. 어느 쪽을 넣어도 되게 한다.
-        enc = key if "%" in key else urllib.parse.quote(key, safe="")
-        data = (fetch or _http_post)(f"{NTS_URL}?serviceKey={enc}", {"b_no": [digits]})
-        row = (data.get("data") or [{}])[0]
-    except Exception:  # noqa: BLE001
+    # 포털은 인코딩 키와 디코딩 키를 함께 준다. 어느 쪽을 넣어도 되게 한다.
+    key = key.strip()
+    enc = key if "%" in key else urllib.parse.quote(key, safe="")
+    row, reason = None, ""
+    for attempt in range(retries):
+        try:
+            data = (fetch or _http_post)(f"{NTS_URL}?serviceKey={enc}", {"b_no": [digits]})
+            row = (data.get("data") or [{}])[0]
+            break
+        except Exception as e:  # noqa: BLE001
+            reason = _safe_reason(e, (key, enc))
+            if attempt + 1 < retries:
+                time.sleep(backoff * (attempt + 1))
+    if row is None:
         return {"구분": "사업자 상태 조회", "사업자번호": masked, "조회됨": False, "조회시각": stamp,
+                "시도횟수": retries, "실패사유": reason,
                 "안내": "국세청 조회에 실패했습니다. 등록되지 않은 번호라는 뜻이 아닙니다. 잠시 뒤 다시 시도하거나 홈택스에서 확인하세요."}
     state = (row.get("b_stt") or "").strip()
     out = {"구분": "사업자 상태 조회", "사업자번호": masked, "조회됨": True, "조회시각": stamp,
