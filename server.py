@@ -148,9 +148,9 @@ def lodging_cancel(total_fee: int, checkin_date: str, cancel_date: str = "", pai
     total_fee: 총 숙박 요금(원)   paid: 이미 낸 금액(원). 전액 결제면 -1
     checkin_date: 사용예정일   cancel_date: 취소하는(할) 날. 비우면 달력만 만듦
     fault: 'consumer' 또는 'business'(숙소가 취소)
-    booked_at/cancelled_at: 예약·취소 일시 'YYYY-MM-DD HH:MM'. 넣으면 24시간 이내 전액 환급 규정을 반영
-    eve_of_holiday: 사용예정일이 공휴일 전날이면 True(주말 기준 적용)
-    disaster: 기상특보 등으로 이동·이용이 불가능한 경우 True
+    booked_at/cancelled_at: 예약·취소 일시 'YYYY-MM-DD HH:MM'. 넣으면 성수기 '계약 후 24시간 이내' 규정을 반영(비수기에는 규정 없음)
+    eve_of_holiday: 2026~2027년 공휴일 전날은 자동 판정하므로 비워 두세요. 그 밖의 해에 공휴일 전날이면 True
+    disaster: 숙박 당일에 기상특보 등으로 이동·이용이 불가능해 취소하는 경우 True(미리 취소하면 일반 기준과 안내가 나옴)
     """
     p = None if paid < 0 else paid
     sched = lodging_schedule(total_fee, checkin_date, p, None, None, eve_of_holiday, today or None)

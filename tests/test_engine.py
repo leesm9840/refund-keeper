@@ -199,6 +199,42 @@ def test_lodging_other_cases():
     assert lodging_cancel(300_000, "2027-04-14", "2027-04-13", eve_of_holiday=True)["기준환급액"] == 240_000
 
 
+def test_lodging_rules_from_notice_text():
+    # 천재지변 계약금 환급은 숙박 당일 취소만(고시 별표2 숙박업 5)). 미리 취소하면 일반 구간표 + 안내
+    r = lodging_cancel(300_000, "2027-08-03", "2027-07-31", disaster=True)
+    assert r["기준환급액"] == 150_000 and r["시점"] == "사용예정일 3일 전 취소"
+    assert any("숙박 당일" in n for n in r["주의"])
+    # 24시간 이내 취소 규정은 성수기 행에만 있음. 비수기(2027-04-14 수)는 구간표대로
+    r = lodging_cancel(300_000, "2027-04-14", "2027-04-13", booked_at="2027-04-13 10:00",
+                       cancelled_at="2027-04-13 20:00")
+    assert r["기준환급액"] == 270_000 and any("성수기에만" in n for n in r["주의"])
+    s = lodging_schedule(300_000, "2027-04-14")
+    assert "비수기에는 예약 후 24시간" in s["주의"][0]
+
+
+@pytest.mark.parametrize("checkin,cancel,expected,season", [
+    ("2026-12-24", "2026-12-17", 240_000, "성수기 주말"),  # 크리스마스이브(목), 7일 전 20%
+    ("2026-12-31", "2026-12-31", 30_000, "성수기 주말"),   # 1월 1일 전날(목), 당일 90%
+    ("2027-05-04", "2027-05-03", 240_000, "비수기 주말"),  # 어린이날 전날(화), 1일 전 20%
+    ("2027-09-13", "2027-09-13", 210_000, "비수기 주말"),  # 추석 연휴 전날(월), 당일 30%
+    ("2027-10-10", "2027-10-09", 240_000, "비수기 주말"),  # 대체공휴일(한글날) 전날(일)
+    ("2027-04-14", "2027-04-13", 270_000, "비수기 주중"),  # 평일(수)은 그대로
+])
+def test_lodging_holiday_eve_auto(checkin, cancel, expected, season):
+    r = lodging_cancel(300_000, checkin, cancel)
+    assert r["기준환급액"] == expected and r["적용구분"] == season
+
+
+def test_lodging_holiday_notes():
+    r = lodging_cancel(300_000, "2026-12-24", "2026-12-17")
+    assert any("기독탄신일" in n for n in r["주의"])
+    assert not any("공휴일(" in n for n in lodging_cancel(300_000, "2027-08-04", "2027-07-28")["주의"])
+    assert any("2026~2027년" in n for n in lodging_cancel(300_000, "2028-03-07", "2028-03-01")["주의"])
+    # 주말 여부를 직접 넣으면 자동 판정 문구를 붙이지 않음
+    r = lodging_cancel(300_000, "2026-12-24", "2026-12-17", weekend=False)
+    assert r["기준환급액"] == 270_000 and not any("공휴일(" in n for n in r["주의"])
+
+
 def test_lodging_schedule():
     s = lodging_schedule(300_000, "2027-08-03", today="2027-07-20")
     assert [e["날짜"] for e in s["달력일정"]] == ["2027-07-24", "2027-07-27", "2027-07-29", "2027-07-31"]

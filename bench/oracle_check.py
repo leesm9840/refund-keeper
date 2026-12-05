@@ -69,13 +69,20 @@ OFF = {"wd": [(2, 999, 0), (1, 1, 10), (0, 0, 20)], "we": [(2, 999, 0), (1, 1, 2
 def is_peak(d):
     md = (d.month, d.day)
     return (7, 15) <= md <= (8, 24) or md >= (12, 20) or md <= (2, 20)
+# 공휴일(월력요항 기준, 엔진 표와 따로 적음): 주말 판정 = 금·토 숙박 또는 다음 날이 공휴일
+HOL = {(2026, 12, 25), (2027, 1, 1), (2027, 2, 6), (2027, 2, 7), (2027, 2, 8), (2027, 2, 9), (2027, 3, 1),
+       (2027, 5, 1), (2027, 5, 3), (2027, 5, 5), (2027, 5, 13), (2027, 6, 6), (2027, 7, 17), (2027, 7, 19),
+       (2027, 8, 15), (2027, 8, 16), (2027, 9, 14), (2027, 9, 15), (2027, 9, 16), (2027, 10, 3), (2027, 10, 4),
+       (2027, 10, 9), (2027, 10, 11), (2027, 12, 25), (2027, 12, 27), (2028, 1, 1)}
 def g_lo():
-    ci = date(2027, 1, 1) + timedelta(days=rng.randint(0, 364))
+    ci = date(2026, 12, 6) + timedelta(days=rng.randint(0, 390))
     return rng.randint(1, 2_000_000), ci, rng.randint(0, 30)
 def c_lo(a):
     fee, ci, d = a
     r = lodging_cancel(fee, ci.isoformat(), (ci - timedelta(days=d)).isoformat())
-    tab = (PEAK if is_peak(ci) else OFF)["we" if ci.weekday() in (4, 5) else "wd"]
+    nxt = ci + timedelta(days=1)
+    we = ci.weekday() in (4, 5) or (nxt.year, nxt.month, nxt.day) in HOL
+    tab = (PEAK if is_peak(ci) else OFF)["we" if we else "wd"]
     rate = next(x for lo, hi, x in tab if lo <= d <= hi)
     return r["기준환급액"] == fee - fee * rate // 100
 

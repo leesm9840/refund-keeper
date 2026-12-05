@@ -2,7 +2,8 @@
 
 근거: 소비자분쟁해결기준(공정거래위원회고시 제2025-14호, 2025. 12. 18. 시행) 별표Ⅱ 숙박업
  성수기: 여름 7/15~8/24, 겨울 12/20~2/20.  주말: 금·토요일 숙박, 공휴일 전날 숙박.
- [성수기] 계약 후 24시간 이내 또는 사용예정일 10일 전까지 : 계약금 환급
+ 공휴일: 2026~2027년은 월력요항(대체공휴일 포함) 표로 자동 판정. 그 밖의 해는 eve_of_holiday로 받음.
+ [성수기] 계약 후 24시간 이내 또는 사용예정일 10일 전까지 : 계약금 환급  (24시간 규정은 성수기 행에만 있음)
           7일 전까지  : 총 요금의 10%(주말 20%) 공제 후 환급
           5일 전까지  : 30%(주말 40%)
           3일 전까지  : 50%(주말 60%)
@@ -11,7 +12,7 @@
           1일 전까지 : 10%(주말 20%) 공제 후 환급
           당일 또는 연락 없이 불참 : 20%(주말 30%)
  사업자 사정: 같은 비율을 계약금 환급에 더해 배상(성수기 1일 전·당일은 '손해배상', 금액 미정)
- 천재지변: 기상특보 등으로 이동·이용이 불가능해 당일 취소하면 계약금 환급
+ 천재지변: 기상특보 등으로 이동·이용이 불가능해 '숙박 당일' 취소하면 계약금 환급(미리 취소하면 일반 구간표)
 """
 from __future__ import annotations
 
@@ -31,8 +32,48 @@ def is_peak(d: date) -> bool:
     return (7, 15) <= md <= (8, 24) or md >= (12, 20) or md <= (2, 20)
 
 
+# 관공서의 공휴일(일요일 제외). 2026: 한국천문연구원 달력자료 + 노동절(2026.5.1 공휴일 지정),
+# 2027: 우주항공청 2027년 월력요항(2026.6.29 관보). 2028-01-01은 날짜가 고정된 1월 1일.
+HOLIDAYS = {
+    "2026-01-01": "1월 1일", "2026-02-16": "설날 연휴", "2026-02-17": "설날", "2026-02-18": "설날 연휴",
+    "2026-03-01": "3·1절", "2026-03-02": "대체공휴일(3·1절)", "2026-05-01": "노동절", "2026-05-05": "어린이날",
+    "2026-05-24": "부처님오신날", "2026-05-25": "대체공휴일(부처님오신날)", "2026-06-03": "전국동시지방선거",
+    "2026-06-06": "현충일", "2026-07-17": "제헌절", "2026-08-15": "광복절", "2026-08-17": "대체공휴일(광복절)",
+    "2026-09-24": "추석 연휴", "2026-09-25": "추석", "2026-09-26": "추석 연휴", "2026-10-03": "개천절",
+    "2026-10-05": "대체공휴일(개천절)", "2026-10-09": "한글날", "2026-12-25": "기독탄신일",
+    "2027-01-01": "1월 1일", "2027-02-06": "설날 연휴", "2027-02-07": "설날", "2027-02-08": "설날 연휴",
+    "2027-02-09": "대체공휴일(설날)", "2027-03-01": "3·1절", "2027-05-01": "노동절", "2027-05-03": "대체공휴일(노동절)",
+    "2027-05-05": "어린이날", "2027-05-13": "부처님오신날", "2027-06-06": "현충일", "2027-07-17": "제헌절",
+    "2027-07-19": "대체공휴일(제헌절)", "2027-08-15": "광복절", "2027-08-16": "대체공휴일(광복절)",
+    "2027-09-14": "추석 연휴", "2027-09-15": "추석", "2027-09-16": "추석 연휴", "2027-10-03": "개천절",
+    "2027-10-04": "대체공휴일(개천절)", "2027-10-09": "한글날", "2027-10-11": "대체공휴일(한글날)",
+    "2027-12-25": "기독탄신일", "2027-12-27": "대체공휴일(기독탄신일)",
+    "2028-01-01": "1월 1일",
+}
+HOLIDAY_RANGE = (date(2026, 1, 1), date(2027, 12, 31))  # 이 기간의 숙박일은 표로 판정
+
+
+def holiday_after(d: date) -> str | None:
+    """d 다음 날이 공휴일이면 그 이름."""
+    return HOLIDAYS.get((d + timedelta(days=1)).isoformat())
+
+
 def is_weekend_night(d: date, eve_of_holiday: bool = False) -> bool:
-    return d.weekday() in (4, 5) or eve_of_holiday  # 금(4)·토(5) 숙박
+    # 금(4)·토(5) 숙박, 공휴일 전날 숙박(표에 있는 해는 자동, 그 밖은 eve_of_holiday)
+    return d.weekday() in (4, 5) or eve_of_holiday or holiday_after(d) is not None
+
+
+def _holiday_notes(d: date, weekend_given) -> list[str]:
+    """결과가 바뀌는 경우에만 덧붙이는 주의 문구(기존 결과의 확인코드를 그대로 두기 위함)."""
+    if weekend_given is not None:
+        return []
+    name = holiday_after(d)
+    if name and d.weekday() not in (4, 5):
+        nxt = (d + timedelta(days=1)).isoformat()
+        return [f"다음 날({nxt})이 공휴일({name})이라 공휴일 전날 숙박으로 보고 주말 기준을 적용했습니다."]
+    if not (HOLIDAY_RANGE[0] <= d <= HOLIDAY_RANGE[1]):
+        return ["공휴일 자동 판정은 2026~2027년 숙박일만 합니다. 이 날이 공휴일 전날이면 eve_of_holiday를 켜세요."]
+    return []
 
 
 def _rate(days_left: int, peak: bool, weekend: bool) -> int:
@@ -54,6 +95,7 @@ def lodging_cancel(total_fee, checkin_date, cancel_date, paid=None, fault: str =
     if days_left < 0:
         raise RuleError("취소일이 사용예정일보다 늦습니다.")
     peak = is_peak(ci) if peak is None else bool(peak)
+    weekend_given = weekend
     weekend = is_weekend_night(ci, eve_of_holiday) if weekend is None else bool(weekend)
     notes: list[str] = []
     season = ("성수기" if peak else "비수기") + (" 주말" if weekend else " 주중")
@@ -64,16 +106,22 @@ def lodging_cancel(total_fee, checkin_date, cancel_date, paid=None, fault: str =
         limit = min(b + timedelta(hours=24), datetime(ci.year, ci.month, ci.day))
         within_24h = b <= x <= limit
 
-    if disaster and fault == "consumer":
+    if disaster and fault == "consumer" and days_left == 0:
         rate, stage = 0, "천재지변으로 이동·이용 불가"
         notes.append("기상청이나 정부·지자체의 특보·경보가 있고 실제로 이동이나 숙박 이용이 불가능한 경우에 해당합니다. "
                      "출발지에서 숙소까지 가는 경로의 재난도 포함됩니다.")
-    elif within_24h and fault == "consumer":
+    elif within_24h and fault == "consumer" and peak:
         rate, stage = 0, "계약 후 24시간 이내 취소"
         notes.append("예약 후 24시간 안에 취소하면 계약금을 돌려받습니다(사용예정일 0시 전까지).")
     else:
         rate = _rate(days_left, peak, weekend)
         stage = f"사용예정일 {days_left}일 전 취소" if days_left else "사용예정일 당일 취소"
+        if disaster and fault == "consumer":
+            notes.append("천재지변으로 계약금 전액을 돌려받는 기준은 숙박 당일에 이동·이용이 불가능해 취소한 경우입니다. "
+                         "미리 취소하면 위 일반 기준이 적용되니, 특보 상황을 알리고 숙소와 일정 변경·환불을 협의하세요.")
+        if within_24h and fault == "consumer" and not peak:
+            notes.append("예약 후 24시간 이내 취소 규정은 고시에서 성수기에만 정해져 있습니다. 비수기는 위 구간표대로 계산했습니다.")
+    notes.extend(_holiday_notes(ci, weekend_given))
 
     amount = won(Fraction(total_fee * rate, 100))
     if fault == "consumer":
@@ -116,6 +164,7 @@ def lodging_schedule(total_fee, checkin_date, paid=None, peak=None, weekend=None
     paid = total_fee if paid is None else nonneg_int("이미 낸 금액", paid)
     ci = parse_date(checkin_date)
     peak = is_peak(ci) if peak is None else bool(peak)
+    weekend_given = weekend
     weekend = is_weekend_night(ci, eve_of_holiday) if weekend is None else bool(weekend)
     t = parse_date(today) if today else None
     table = PEAK if peak else OFF
@@ -149,6 +198,8 @@ def lodging_schedule(total_fee, checkin_date, paid=None, peak=None, weekend=None
         "취소표": rows,
         "달력일정": events,
         "근거": [SOURCES["kftc_lodging"]],
-        "주의": ["예약 후 24시간 안에는 전액 환급입니다(사용예정일 0시 전까지).",
-                "숙박 플랫폼의 '환불 불가' 상품은 약관이 다를 수 있어 분쟁이 잦습니다. 이 표는 공정위 권고 기준입니다."],
+        "주의": ([("예약 후 24시간 안에는 전액 환급입니다(사용예정일 0시 전까지)." if peak else
+                  "비수기에는 예약 후 24시간 이내 취소 규정이 없어 위 표대로 공제됩니다."),
+                 "숙박 플랫폼의 '환불 불가' 상품은 약관이 다를 수 있어 분쟁이 잦습니다. 이 표는 공정위 권고 기준입니다."]
+                + _holiday_notes(ci, weekend_given)),
     })
