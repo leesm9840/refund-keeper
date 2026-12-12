@@ -1,0 +1,110 @@
+"""LLM에게 한국 법령 계산 질문을 묻고 채점한다. 표준 라이브러리만 쓴다.
+
+모델은 OpenAI 호환 채팅 API로 부른다(Groq, Gemini의 OpenAI 호환 주소, OpenAI 등).
+키는 환경 변수로만 받는다. 코드나 결과 파일에 키를 적지 않는다.
+  LLM_BASE_URL  예) https://api.groq.com/openai/v1
+  LLM_API_KEY   (본인이 터미널에서 직접 넣는다)
+  LLM_MODEL     예) llama-3.3-70b-versatile
+
+  python bench/llm/run_eval.py --limit 5          # 다섯 문항만 시험
+  python bench/llm/run_eval.py                    # 전체
+  python bench/llm/run_eval.py --fake engine      # 채점기 점검: 엔진 답을 그대로 내는 가짜 모델(100%가 나와야 함)
+  python bench/llm/run_eval.py --fake zero        # 채점기 점검: 늘 0을 답하는 가짜 모델
+
+조건 A(모델 단독)만 구현했다. 조건 B(모델 + 엔진 도구 호출)는 다음 단계다.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SYSTEM = ("당신은 한국 소비자·노동 법령에 밝은 상담원입니다. 질문의 날짜 기준으로 적용되는 법령·고시에 따라 계산하세요. "
+          "마지막 줄에 '정답: ' 뒤에 답만 적으세요. 금액은 숫자와 '원'(예: 정답: 12,345원), 일수는 숫자와 '일', 예/아니오 질문은 '예' 또는 '아니오'.")
+
+
+def ask(question: str) -> str:
+    base, key, model = (os.environ.get(k, "") for k in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"))
+    if not (base and key and model):
+        sys.exit("LLM_BASE_URL, LLM_API_KEY, LLM_MODEL 환경 변수를 먼저 넣어 주세요.")
+    body = {"model": model, "temperature": 0, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]}
+    req = urllib.request.Request(base.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:  # noqa: S310
+                return json.loads(r.read().decode())["choices"][0]["message"]["content"]
+        except Exception as e:  # noqa: BLE001
+            if attempt == 3:
+                return f"[호출 실패: {type(e).__name__}]"
+            time.sleep(5 * (attempt + 1))
+    return ""
+
+
+def parse(text: str, typ: str):
+    line = text
+    m = re.findall(r"정답\s*[:：]\s*(.+)", text)
+    if m:
+        line = m[-1]
+    if typ == "bool":
+        if re.search(r"아니|않|미달이 아|X|no", line, re.I):
+            return False
+        if re.search(r"예|네|맞|yes|미달", line, re.I):
+            return True
+        return None
+    nums = re.findall(r"\d[\d,]*", line)
+    if not nums:
+        return None
+    v = nums[0].replace(",", "")
+    if typ == "won" and re.search(r"(\d[\d,]*)\s*만\s*원", line) and not re.search(r"\d,\d{3}", line):
+        v = str(int(re.search(r"(\d[\d,]*)\s*만", line).group(1).replace(",", "")) * 10000)
+    return int(v)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--fake", choices=["engine", "zero"], default=None)
+    ap.add_argument("--out", default=None)
+    a = ap.parse_args()
+    qs = [json.loads(x) for x in open(os.path.join(HERE, "questions.jsonl"), encoding="utf-8")]
+    if a.limit:
+        qs = qs[:a.limit]
+    name = a.fake and f"fake-{a.fake}" or os.environ.get("LLM_MODEL", "model")
+    out = a.out or os.path.join(HERE, "results", f"{re.sub(r'[^A-Za-z0-9._-]', '_', name)}.jsonl")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    rows = []
+    for i, q in enumerate(qs, 1):
+        if a.fake == "engine":
+            g = q["gold"]
+            text = "정답: " + ("예" if g is True else "아니오" if g is False else f"{g:,}" + ("일" if q["answer_type"] == "days" else "원"))
+        elif a.fake == "zero":
+            text = "정답: 0원"
+        else:
+            text = ask(q["question"])
+            time.sleep(float(os.environ.get("LLM_SLEEP", "1.5")))
+        got = parse(text, q["answer_type"])
+        rows.append({**q, "model": name, "answer_text": text, "parsed": got, "correct": got == q["gold"]})
+        print(f"[{i}/{len(qs)}] {'O' if got == q['gold'] else 'X'} {q['id']} 정답={q['gold']} 답={got}")
+    with open(out, "w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    summary(rows, name)
+    print("결과 파일:", out)
+
+
+def summary(rows, name):
+    def rate(rs):
+        return f"{sum(r['correct'] for r in rs)}/{len(rs)} ({100 * sum(r['correct'] for r in rs) / max(1, len(rs)):.1f}%)"
+    print(f"\n== {name} ==")
+    print("전체:", rate(rows), "| 답을 못 읽음:", sum(r["parsed"] is None for r in rows))
+    print("해마다 바뀌는 규칙:", rate([r for r in rows if r["temporal"]]), "| 그 밖:", rate([r for r in rows if not r["temporal"]]))
+    for rid in sorted({r["rule"] for r in rows}):
+        print(f"  {rid}: {rate([r for r in rows if r['rule'] == rid])}")
+
+
+if __name__ == "__main__":
+    main()
