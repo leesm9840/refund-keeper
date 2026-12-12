@@ -12,6 +12,7 @@ from .labor import (SRC_LEAVE, SRC_NOTICE, _src_minwage, annual_leave_days,
                     dismissal_notice_pay, make_minimum_wage_check)
 from .lodging import lodging_cancel
 from .prepay import SRC_INSTALLMENT, prepay_check
+from .transport import SRC_BUS, make_bus_ticket_refund
 from .travel import SOURCE as SRC_TRAVEL
 from .travel import travel_cancel
 from .wedding import wedding_cancel
@@ -73,3 +74,12 @@ for _y, _rate, _how in _MW:
     register("kr.labor.minimum_wage.check", f"최저임금 미달 여부({_y}년)", "노동",
              make_minimum_wage_check(_y, _rate, _how), [_src_minwage(_y, _rate, _how)],
              effective_from=f"{_y}-01-01", effective_to=f"{_y}-12-31", verified="2차 자료 교차 확인")
+
+# ---- 교통: 시외버스 승차권 반환. 출발 후 공제율이 해마다 달라 판을 셋으로 나눈다 ----
+for _from, _to, _pct, _label in [("2025-12-18", "2025-12-31", 50, "2025년"), ("2026-01-01", "2026-12-31", 60, "2026년"),
+                                 ("2027-01-01", None, 70, "2027년부터")]:
+    register("kr.consumer.bus.ticket_refund", f"시외버스 승차권 반환({_label})", "소비자·교통",
+             make_bus_ticket_refund(_pct, _label), [SRC_BUS], effective_from=_from, effective_to=_to,
+             verified="원문 대조 완료",
+             notes=("고시 제2025-14호 별표 2의 문언대로. 2025-12-18 전의 기준은 넣지 않았다.",
+                    "기준일에는 출발일을 넣는다. 공제율이 바뀌는 기준이 출발일인지 반환일인지는 고시에 적혀 있지 않다.",))
