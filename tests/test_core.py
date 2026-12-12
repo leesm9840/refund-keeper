@@ -1,0 +1,63 @@
+"""공통 틀 시험."""
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import engine  # noqa: E402,F401  (규칙 등록)
+from engine import RuleError  # noqa: E402
+from engine import core  # noqa: E402
+
+CASES = os.path.join(ROOT, "cases")
+
+
+def _dummy(amount, rate=10):
+    return {"금액": amount * rate // 100}
+
+
+def test_registered_gym_rule_matches_direct_call():
+    direct = engine.gym_refund(1_000_000, "period", total=150, used=30)
+    via = core.calculate("kr.consumer.gym.refund", {"fee": 1_000_000, "contract": "period", "total": 150, "used": 30})
+    assert via["기준환급액"] == direct["기준환급액"] == 700_000
+    assert via["확인코드"] == direct["확인코드"]
+    assert via["규칙"]["검증"] == "원문 대조 완료"
+
+
+def test_cases_all_pass():
+    r = core.run_cases(CASES)
+    assert r["실패"] == []
+    assert r["통과"] >= 7
+
+
+def test_versions_picked_by_date():
+    src = [{"이름": "시험용 근거"}]
+    core.register("test.rate", "시험 규칙(옛 판)", "시험", lambda amount: _dummy(amount, 10), src,
+                  effective_from="2020-01-01", effective_to="2024-12-31", verified="미확인")
+    core.register("test.rate", "시험 규칙(새 판)", "시험", lambda amount: _dummy(amount, 20), src,
+                  effective_from="2025-01-01", verified="미확인")
+    assert core.calculate("test.rate", {"amount": 1000}, "2023-06-01")["금액"] == 100
+    assert core.calculate("test.rate", {"amount": 1000}, "2026-06-01")["금액"] == 200
+    with pytest.raises(RuleError):
+        core.calculate("test.rate", {"amount": 1000}, "2019-06-01")  # 그 시점 판이 없으면 계산하지 않는다
+
+
+def test_overlap_and_missing_source_rejected():
+    src = [{"이름": "시험용 근거"}]
+    core.register("test.overlap", "가", "시험", _dummy, src, effective_from="2020-01-01", effective_to="2022-12-31")
+    with pytest.raises(ValueError):
+        core.register("test.overlap", "나", "시험", _dummy, src, effective_from="2022-06-01")
+    with pytest.raises(ValueError):
+        core.register("test.nosrc", "근거 없음", "시험", _dummy, [])
+
+
+def test_describe_builds_schema():
+    d = core.describe("kr.consumer.gym.refund")
+    assert d["inputSchema"]["required"] == ["fee"]
+    assert d["inputSchema"]["properties"]["contract"]["default"] == "period"
+
+
+def test_gate_lists_rules_without_enough_cases():
+    assert "kr.consumer.gym.refund" not in core.unverified_rules(CASES)
