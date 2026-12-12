@@ -179,8 +179,13 @@ def _http_post(url: str, payload: dict, timeout: float = 8.0) -> dict:
 
 
 def business_status(biz_no: str, service_key: str | None = None, fetch=None, now: datetime | None = None,
-                    retries: int = 3, backoff: float = 0.7) -> dict:
-    """사업자등록번호 10자리로 영업 상태를 조회한다. 실시간 값이라 조회 시각을 함께 돌려준다."""
+                    retries: int = 3, backoff: float = 0.7, budget: float = 6.0) -> dict:
+    """사업자등록번호 10자리로 영업 상태를 조회한다. 실시간 값이라 조회 시각을 함께 돌려준다.
+
+    budget: 재시도를 포함해 이 조회에 쓸 전체 시간(초). 2026-12-12 Be My Agent 모니터링에서
+    prepay_safety의 응답 시간 p95가 10,372ms로 나와(다른 도구는 2~4ms) 상한을 두었다.
+    시간이 모자라면 더 기다리지 않고 '조회 실패'로 돌려준다.
+    """
     digits = re.sub(r"\D", "", str(biz_no or ""))
     if len(digits) != 10:
         raise RuleError("사업자등록번호는 숫자 10자리입니다.")
@@ -193,19 +198,27 @@ def business_status(biz_no: str, service_key: str | None = None, fetch=None, now
     # 포털은 인코딩 키와 디코딩 키를 함께 준다. 어느 쪽을 넣어도 되게 한다.
     key = key.strip()
     enc = key if "%" in key else urllib.parse.quote(key, safe="")
-    row, reason = None, ""
+    row, reason, tried = None, "", 0
+    start = time.monotonic()
     for attempt in range(retries):
+        left = budget - (time.monotonic() - start)
+        if attempt and left <= 0.5:
+            break
+        tried += 1
         try:
-            data = (fetch or _http_post)(f"{NTS_URL}?serviceKey={enc}", {"b_no": [digits]})
+            if fetch:
+                data = fetch(f"{NTS_URL}?serviceKey={enc}", {"b_no": [digits]})
+            else:
+                data = _http_post(f"{NTS_URL}?serviceKey={enc}", {"b_no": [digits]}, timeout=max(0.5, min(8.0, left)))
             row = (data.get("data") or [{}])[0]
             break
         except Exception as e:  # noqa: BLE001
             reason = _safe_reason(e, (key, enc))
             if attempt + 1 < retries:
-                time.sleep(backoff * (attempt + 1))
+                time.sleep(min(backoff * (attempt + 1), max(0.0, budget - (time.monotonic() - start))))
     if row is None:
         return {"구분": "사업자 상태 조회", "사업자번호": masked, "조회됨": False, "조회시각": stamp,
-                "시도횟수": retries, "실패사유": reason,
+                "시도횟수": tried, "실패사유": reason,
                 "안내": "국세청 조회에 실패했습니다. 등록되지 않은 번호라는 뜻이 아닙니다. 잠시 뒤 다시 시도하거나 홈택스에서 확인하세요."}
     state = (row.get("b_stt") or "").strip()
     out = {"구분": "사업자 상태 조회", "사업자번호": masked, "조회됨": True, "조회시각": stamp,

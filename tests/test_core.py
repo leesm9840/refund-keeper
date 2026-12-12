@@ -98,3 +98,19 @@ def test_gym_refuses_before_2024_08_28():
     with pytest.raises(RuleError):
         core.calculate("kr.consumer.gym.refund", {"fee": 600_000, "total": 180, "used": 60}, "2024-08-27")
     assert core.calculate("kr.consumer.gym.refund", {"fee": 600_000, "total": 180, "used": 60}, "2024-08-28")["기준환급액"] == 340_000
+
+
+def test_business_status_time_budget():
+    import time as _t
+    from engine.prepay import business_status
+    calls = []
+
+    def slow_fail(url, payload):
+        calls.append(1)
+        _t.sleep(0.4)
+        raise OSError("timeout")
+    start = _t.monotonic()
+    r = business_status("1234567890", "k", fetch=slow_fail, retries=3, backoff=0.7, budget=1.0)
+    took = _t.monotonic() - start
+    assert r["조회됨"] is False and took < 2.0
+    assert r["시도횟수"] == len(calls) < 3  # 시간이 모자라 세 번을 다 시도하지 않는다
