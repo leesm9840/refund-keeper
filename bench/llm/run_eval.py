@@ -11,7 +11,7 @@
   python bench/llm/run_eval.py --fake engine      # 채점기 점검: 엔진 답을 그대로 내는 가짜 모델(100%가 나와야 함)
   python bench/llm/run_eval.py --fake zero        # 채점기 점검: 늘 0을 답하는 가짜 모델
 
-조건 A(모델 단독)만 구현했다. 조건 B(모델 + 엔진 도구 호출)는 다음 단계다.
+  python bench/llm/run_eval.py --engine          # 조건 B: 모델 + 계산 엔진 도구(엔진은 이 컴퓨터에서 실행)
 """
 import argparse
 import json
@@ -27,11 +27,9 @@ SYSTEM = ("당신은 한국 소비자·노동 법령에 밝은 상담원입니�
           "마지막 줄에 '정답: ' 뒤에 답만 적으세요. 금액은 숫자와 '원'(예: 정답: 12,345원), 일수는 숫자와 '일', 예/아니오 질문은 '예' 또는 '아니오'.")
 
 
-def ask(question: str) -> str:
-    base, key, model = (os.environ.get(k, "") for k in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"))
-    if not (base and key and model):
-        sys.exit("LLM_BASE_URL, LLM_API_KEY, LLM_MODEL 환경 변수를 먼저 넣어 주세요.")
-    body = {"model": model, "temperature": 0, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]}
+def _post(body: dict):
+    """채팅 API 한 번 호출. 성공하면 message dict, 실패하면 '[호출 실패 ...]' 문자열."""
+    base, key = os.environ.get("LLM_BASE_URL", ""), os.environ.get("LLM_API_KEY", "")
     req = urllib.request.Request(base.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}",
                                           # 기본값 'Python-urllib'는 Groq(Cloudflare)가 403으로 막는다
@@ -39,7 +37,7 @@ def ask(question: str) -> str:
     for attempt in range(10):
         try:
             with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310
-                return json.loads(r.read().decode())["choices"][0]["message"]["content"] or ""
+                return json.loads(r.read().decode())["choices"][0]["message"]
         except urllib.error.HTTPError as e:
             # 상태 코드와 서버 메시지 앞부분만 남긴다(키는 응답에 들어 있지 않다)
             msg = e.read().decode("utf-8", "replace")[:300].replace("\n", " ")
@@ -54,7 +52,34 @@ def ask(question: str) -> str:
             if attempt == 9:
                 return f"[호출 실패: {type(e).__name__} {e}]"
             time.sleep(5 * (attempt + 1))
-    return ""
+    return "[호출 실패: 재시도 초과]"
+
+
+def ask(question: str, with_engine: bool = False):
+    """답 텍스트와 도구 호출 기록을 돌려준다."""
+    if not all(os.environ.get(k) for k in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL")):
+        sys.exit("LLM_BASE_URL, LLM_API_KEY, LLM_MODEL 환경 변수를 먼저 넣어 주세요.")
+    model = os.environ["LLM_MODEL"]
+    if not with_engine:
+        msg = _post({"model": model, "temperature": 0,
+                     "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]})
+        return (msg if isinstance(msg, str) else msg.get("content") or ""), []
+    from tools_b import SYSTEM_B, TOOLS, run_tool
+    msgs = [{"role": "system", "content": SYSTEM_B}, {"role": "user", "content": question}]
+    calls = []
+    for _ in range(5):
+        msg = _post({"model": model, "temperature": 0, "messages": msgs, "tools": TOOLS, "tool_choice": "auto"})
+        if isinstance(msg, str):
+            return msg, calls
+        tcs = msg.get("tool_calls") or []
+        if not tcs:
+            return msg.get("content") or "", calls
+        msgs.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": tcs})
+        for tc in tcs:
+            out = run_tool(tc["function"].get("arguments", "{}"))
+            calls.append({"args": tc["function"].get("arguments", ""), "result": out[:400]})
+            msgs.append({"role": "tool", "tool_call_id": tc["id"], "content": out})
+    return "[도구 호출 5회 초과]", calls
 
 
 def list_models():
@@ -99,16 +124,22 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--fake", choices=["engine", "zero"], default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--questions", default="questions.jsonl", help="질문 파일(bench/llm 안). 숙박 명시판: questions_lodging_explicit.jsonl")
+    ap.add_argument("--engine", action="store_true", help="조건 B: 모델이 계산 엔진을 도구로 쓴다")
     ap.add_argument("--resume", action="store_true", help="이전 결과 파일에서 호출에 실패한 문항만 다시 묻는다")
     ap.add_argument("--models", action="store_true", help="이 키로 쓸 수 있는 모델 이름만 보여 준다")
     a = ap.parse_args()
     if a.models:
         list_models()
         return
-    qs = [json.loads(x) for x in open(os.path.join(HERE, "questions.jsonl"), encoding="utf-8")]
+    qs = [json.loads(x) for x in open(os.path.join(HERE, a.questions), encoding="utf-8")]
     if a.limit:
         qs = qs[:a.limit]
     name = a.fake and f"fake-{a.fake}" or os.environ.get("LLM_MODEL", "model")
+    if a.engine:
+        name += "+engine"
+    if a.questions != "questions.jsonl":
+        name += "+" + a.questions.replace(".jsonl", "").replace("questions_", "")
     out = a.out or os.path.join(HERE, "results", f"{re.sub(r'[^A-Za-z0-9._-]', '_', name)}.jsonl")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     done = {}
@@ -123,16 +154,17 @@ def main():
         if q["id"] in done:
             rows.append(done[q["id"]])
             continue
+        calls = []
         if a.fake == "engine":
             g = q["gold"]
             text = "정답: " + ("예" if g is True else "아니오" if g is False else f"{g:,}" + ("일" if q["answer_type"] == "days" else "원"))
         elif a.fake == "zero":
             text = "정답: 0원"
         else:
-            text = ask(q["question"])
+            text, calls = ask(q["question"], a.engine)
             time.sleep(float(os.environ.get("LLM_SLEEP", "3")))
         got = parse(text, q["answer_type"])
-        rows.append({**q, "model": name, "answer_text": text, "parsed": got, "correct": got == q["gold"]})
+        rows.append({**q, "model": name, "answer_text": text, "tool_calls": calls, "condition": "B" if a.engine else "A", "parsed": got, "correct": got == q["gold"]})
         save(out, rows + [d for k, d in done.items() if k not in {r["id"] for r in rows}])  # 중간에 멈춰도 남도록
         print(f"[{i}/{len(qs)}] {'O' if got == q['gold'] else 'X'} {q['id']} 정답={q['gold']} 답={got}")
         if text.startswith("[호출 실패"):
@@ -159,6 +191,8 @@ def summary(rows, name):
     for rid in sorted({r["rule"] for r in rows}):
         print(f"  {rid}: {rate([r for r in rows if r['rule'] == rid])}")
 
+
+sys.path.insert(0, HERE)
 
 if __name__ == "__main__":
     main()

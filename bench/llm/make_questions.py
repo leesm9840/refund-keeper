@@ -172,6 +172,21 @@ def main():
             n += 1
             out.append({"id": f"{rid}#{n}", "rule": rid, "as_of": as_of, "question": f"오늘은 {as_of}입니다. " + q,
                         "answer_type": typ, "gold": gold, "temporal": rid in TEMPORAL, "case": c["이름"]})
+    # 숙박은 성수기·주말 여부를 날짜에서 스스로 판단해야 한다. 그 판단을 빼고 비교하려고, 구분을 적어 준 판을 따로 만든다.
+    explicit = []
+    for r in out:
+        if r["rule"] == "kr.consumer.lodging.cancel":
+            c = next(c for c in json.load(open(os.path.join(ROOT, "cases", "kr.consumer.lodging.cancel.json"), encoding="utf-8"))["cases"]
+                     if c["이름"] == r["case"])
+            season = core.calculate(r["rule"], c["입력"], r["as_of"]).get("적용구분")
+            if season:
+                explicit.append({**r, "id": r["id"] + "-explicit",
+                                 "question": r["question"].replace("공정위 기준으로", f"이 숙박은 {season}에 해당해요. 공정위 기준으로")})
+    epath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "questions_lodging_explicit.jsonl")
+    with open(epath, "w", encoding="utf-8") as fh:
+        for row in explicit:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    print(f"숙박 구분 명시판 {len(explicit)}개 →", epath)
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "questions.jsonl")
     with open(path, "w", encoding="utf-8") as fh:
         for row in out:
