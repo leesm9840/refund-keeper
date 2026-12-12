@@ -20,7 +20,8 @@ KFTC_2025_14 = "2025-12-18"  # 소비자분쟁해결기준 고시 제2025-14호 
 
 register("kr.consumer.gym.refund", "체육시설업 이용료 반환(중도 해지)", "소비자·환불",
          gym_refund, [SOURCES["gym_decree"]], verified="원문 대조 완료",
-         notes=("2024-08-27 개정 별표 기준. 시행일은 원문에서 다시 확인해야 한다.",))
+         notes=("2024-08-27 개정 별표 기준. 시행일은 원문에서 다시 확인해야 한다.",
+                "시행령 현행 본문(시행 2026-03-26)에서 별표 3의2의 제목과 관련 조문(제21조의3)은 확인함. 별표 내용은 첨부 파일이라 이번에 다시 열지 못함.",))
 
 register("kr.education.academy.refund", "학원 교습비 반환", "소비자·환불",
          academy_refund, [SOURCES["academy_decree"]], verified="2차 자료 교차 확인",
@@ -44,7 +45,8 @@ register("kr.consumer.travel.cancel", "국외 패키지여행 취소 위약금",
 
 register("kr.consumer.installment.defense", "할부항변권 대상 여부", "소비자·결제",
          prepay_check, [SRC_INSTALLMENT], verified="원문 대조 완료",
-         notes=("할부거래법 제16조와 시행령 제11조 조문 대조.",))
+         notes=("법 제2조 제1호(2개월 이상 3회 이상 분할), 제16조(신용제공자 7영업일), 시행령 제11조(신용카드 20만 원)를 현행 본문과 대조함(2026-12-12).",
+                "신용카드가 아닌 간접할부(기준 10만 원)는 다루지 않는다.",))
 
 # ---- 노동 (시제품) ----
 register("kr.labor.annual_leave.days", "연차 유급휴가 일수", "노동",
