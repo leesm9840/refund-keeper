@@ -1,0 +1,121 @@
+"""결과 파일(results/*.jsonl)을 모아 표로 요약한다. 표준 라이브러리만 쓴다.
+
+  python3 bench/llm/analyze.py            # 화면에 출력하고 results/summary.md로 저장
+
+- 정답률 옆 괄호는 95% 신뢰구간(Wilson).
+- '경계 문항'은 학원비에서 정확히 1/3·1/2이 지난 경우다. 법 문구("1/3 경과 전")를 어떻게 읽느냐에 따라
+  정답이 달라질 수 있어, 빼고 계산한 값도 함께 낸다.
+- 같은 모델의 조건 A(단독)와 B(엔진 도구)가 둘 다 있으면 McNemar 검정(정확 이항)으로 차이를 본다.
+"""
+import glob
+import json
+import math
+import os
+from collections import defaultdict
+from fractions import Fraction
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RES = os.path.join(HERE, "results")
+
+
+def wilson(k, n, z=1.96):
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    d = 1 + z * z / n
+    c = p + z * z / (2 * n)
+    r = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return ((c - r) / d, (c + r) / d)
+
+
+def pct(k, n):
+    lo, hi = wilson(k, n)
+    return f"{k}/{n} = {100 * k / max(n, 1):.1f}% ({100 * lo:.0f}–{100 * hi:.0f}%)"
+
+
+def boundary_ids():
+    ids = set()
+    for x in open(os.path.join(HERE, "questions.jsonl"), encoding="utf-8"):
+        q = json.loads(x)
+        if q["rule"] != "kr.education.academy.refund":
+            continue
+        # 질문 문장에서 '총 N회인데 M회'를 읽는다
+        import re
+        m = re.search(r"총 (\d+)회인데 (\d+)회", q["question"])
+        if m and Fraction(int(m.group(2)), int(m.group(1))) in (Fraction(1, 3), Fraction(1, 2)):
+            ids.add(q["id"])
+    return ids
+
+
+def mcnemar_exact(b, c):
+    """b: A만 맞음, c: B만 맞음. 양측 정확 이항 p값."""
+    n = b + c
+    if n == 0:
+        return 1.0
+    k = min(b, c)
+    p = sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n
+    return min(1.0, 2 * p)
+
+
+def load():
+    runs = {}
+    for f in sorted(glob.glob(os.path.join(RES, "*.jsonl"))):
+        rows = [json.loads(x) for x in open(f, encoding="utf-8")]
+        if len(rows) < 10 or rows[0].get("model", "").startswith("fake"):
+            continue  # 시험용 5문항 실행·가짜 모델은 뺀다
+        runs[os.path.basename(f)[:-6]] = rows
+    return runs
+
+
+def main():
+    runs, bnd = load(), boundary_ids()
+    out = ["# LLM 한국 법령 계산 실험 결과 요약", ""]
+    out += ["| 실행 | 응답 | 전체 정답률 | 해마다 바뀌는 규칙 | 그 밖 | 경계 문항 제외 | 호출 실패 |", "|---|---|---|---|---|---|---|"]
+    for name, rs in runs.items():
+        ok = [r for r in rs if not r["answer_text"].startswith("[호출 실패")]
+        t = [r for r in ok if r["temporal"]]
+        nt = [r for r in ok if not r["temporal"]]
+        nb = [r for r in ok if r["id"] not in bnd]
+        out.append(f"| {name} | {len(ok)}/{len(rs)} | {pct(sum(r['correct'] for r in ok), len(ok))} | "
+                   f"{pct(sum(r['correct'] for r in t), len(t))} | {pct(sum(r['correct'] for r in nt), len(nt))} | "
+                   f"{pct(sum(r['correct'] for r in nb), len(nb))} | {len(rs) - len(ok)} |")
+    rules = sorted({r["rule"] for rs in runs.values() for r in rs})
+    out += ["", "## 규칙별 정답 수", "", "| 규칙 | " + " | ".join(runs) + " |", "|---" * (len(runs) + 1) + "|"]
+    for rid in rules:
+        cells = []
+        for rs in runs.values():
+            x = [r for r in rs if r["rule"] == rid and not r["answer_text"].startswith("[호출 실패")]
+            cells.append(f"{sum(r['correct'] for r in x)}/{len(x)}")
+        out.append(f"| {rid} | " + " | ".join(cells) + " |")
+    # 틀린 답이 정답에서 얼마나 떨어졌나(금액 문항)
+    out += ["", "## 틀린 금액 답의 크기", ""]
+    for name, rs in runs.items():
+        errs = sorted(abs(r["parsed"] - r["gold"]) / r["gold"] for r in rs
+                      if not r["correct"] and r["answer_type"] == "won" and isinstance(r["parsed"], int) and r["gold"])
+        if errs:
+            out.append(f"- {name}: 틀린 금액 {len(errs)}건, 정답 대비 차이 중앙값 {100 * errs[len(errs) // 2]:.0f}%")
+    # 조건 A·B 짝 비교
+    pairs = [(n, n + "+engine") for n in runs if not n.endswith("+engine") and n + "+engine" in runs]
+    if pairs:
+        out += ["", "## 엔진 도구 유무 비교 (같은 문항 짝 비교)", ""]
+        for a_name, b_name in pairs:
+            A = {r["id"]: r for r in runs[a_name]}
+            B = {r["id"]: r for r in runs[b_name]}
+            ids = [i for i in A if i in B and not A[i]["answer_text"].startswith("[호출 실패")
+                   and not B[i]["answer_text"].startswith("[호출 실패")]
+            b = sum(A[i]["correct"] and not B[i]["correct"] for i in ids)
+            c = sum(B[i]["correct"] and not A[i]["correct"] for i in ids)
+            out.append(f"- {a_name}: 단독 {pct(sum(A[i]['correct'] for i in ids), len(ids))} → 엔진 {pct(sum(B[i]['correct'] for i in ids), len(ids))}. "
+                       f"단독만 맞음 {b}, 엔진만 맞음 {c}, McNemar p = {mcnemar_exact(b, c):.2g}")
+            bad = [i for i in ids if not B[i]["correct"]]
+            if bad:
+                out.append(f"  - 엔진을 붙이고도 틀린 문항 {len(bad)}개: " + ", ".join(bad[:12]))
+    out += ["", f"경계 문항(학원비 정확히 1/3·1/2 경과): {', '.join(sorted(bnd)) or '없음'}"]
+    text = "\n".join(out)
+    print(text)
+    with open(os.path.join(RES, "summary.md"), "w", encoding="utf-8") as fh:
+        fh.write(text + "\n")
+
+
+if __name__ == "__main__":
+    main()
