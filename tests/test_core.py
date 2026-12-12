@@ -29,8 +29,8 @@ def test_registered_gym_rule_matches_direct_call():
 def test_cases_all_pass():
     r = core.run_cases(CASES)
     assert r["실패"] == []
-    assert r["통과"] >= 108
-    assert len(r["규칙별_사례수"]) == 11
+    assert r["통과"] >= 121
+    assert len(r["규칙별_사례수"]) == 13
 
 
 def test_versions_picked_by_date():
@@ -114,3 +114,15 @@ def test_business_status_time_budget():
     took = _t.monotonic() - start
     assert r["조회됨"] is False and took < 2.0
     assert r["시도횟수"] == len(calls) < 3  # 시간이 모자라 세 번을 다 시도하지 않는다
+
+
+def test_severance_and_weekly_holiday_edges():
+    from engine import core
+    import pytest
+    # 평균임금보다 통상임금이 크면 통상임금으로
+    r = core.calculate("kr.labor.severance.pay", {"wages_3m": 6000000, "days_3m": 92, "service_days": 730, "daily_ordinary_wage": 80000})
+    assert r["퇴직금"] == 4800000
+    with pytest.raises(Exception):
+        core.calculate("kr.labor.severance.pay", {"wages_3m": 1000000, "days_3m": 120, "service_days": 400})
+    r = core.calculate("kr.labor.weekly_holiday.pay", {"hourly_wage": 10320, "weekly_hours": 14.5})
+    assert r["주휴수당"] == 0

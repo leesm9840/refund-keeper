@@ -8,8 +8,9 @@ from .common import SOURCES
 from .core import register
 from .dining import dining_refund
 from .gym import gym_refund
-from .labor import (SRC_LEAVE, SRC_NOTICE, _src_minwage, annual_leave_days,
-                    dismissal_notice_pay, make_minimum_wage_check)
+from .labor import (SRC_LEAVE, SRC_NOTICE, SRC_SEVERANCE, SRC_WEEKLY_HOLIDAY, _src_minwage,
+                    annual_leave_days, dismissal_notice_pay, make_minimum_wage_check, severance_pay,
+                    weekly_holiday_pay)
 from .lodging import lodging_cancel
 from .prepay import SRC_INSTALLMENT, prepay_check
 from .transport import SRC_BUS, make_bus_ticket_refund
@@ -66,6 +67,16 @@ register("kr.labor.dismissal_notice.pay", "해고예고수당", "노동",
          dismissal_notice_pay, [SRC_NOTICE], verified="원문 대조 완료",
          notes=("현행 본문(시행 2026-12-10)과 대조함. 예외 제3호의 구체적 사유(고용노동부령)는 다루지 않는다.",
                 "시행령 별표 1 <개정 2026.12.7.>에 제26조가 있음을 대조함(2026-12-12). 4명 이하 사업장에도 적용된다.",))
+
+register("kr.labor.severance.pay", "퇴직금", "노동",
+         severance_pay, [SRC_SEVERANCE], verified="원문 대조 완료",
+         notes=("퇴직급여법 현행 본문(시행 2026-09-18)과 근로기준법 제2조(시행 2026-12-10)를 대조함(2026-12-12).",
+                "1년 미만 끝수를 날수로 비례하는 것은 조문이 아니라 실무 관행이다. 평균임금에 넣을 임금 항목은 판단하지 않는다.",))
+
+register("kr.labor.weekly_holiday.pay", "주휴수당", "노동",
+         weekly_holiday_pay, [SRC_WEEKLY_HOLIDAY], verified="원문 대조 완료",
+         notes=("근로기준법 제55조·제18조 제3항, 시행령 제30조와 별표 2(단시간근로자 1일 소정근로시간 산정)를 대조함(2026-12-12).",
+                "1주 단위로 계산한다. 4주 평균이 15시간 근처에서 오르내리는 경우는 다루지 않는다.",))
 
 # 같은 규칙의 두 판. 기준일로 고른다.
 _MW = [(2026, 10_320, "여러 보도와 고용노동부 자료에 인용된 2026년 시간급 교차 확인(2026-12-12). 고시 원문 대조 전"),

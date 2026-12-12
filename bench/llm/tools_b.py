@@ -12,6 +12,7 @@ import engine  # noqa: E402,F401
 from engine import core  # noqa: E402
 from engine.common import RuleError  # noqa: E402
 
+# 실험 1판(96문항) 동안은 이 설명을 바꾸지 않는다(조건이 달라지므로). 퇴직금·주휴수당은 2판에서 넣는다.
 # 규칙별 입력 설명. 엔진 함수 서명과 server.py 도구 설명을 옮겼다(모델이 입력값을 고를 수 있게).
 GUIDE = """사용할 수 있는 규칙(rule_id)과 입력(inputs). 날짜는 'YYYY-MM-DD', 금액은 원 단위 정수.
 - kr.consumer.gym.refund 체육시설(헬스장·PT 등) 이용료 반환: fee(결제 총액), contract('period' 기간제|'count' 횟수제), total/used(계약 일수·횟수와 경과 일수·이용 횟수), 또는 기간제는 start_date·end_date·cancel_date, hold_days(정지 일수), fault('consumer'|'business'), started(이용 시작 여부, 시작 전이면 false)

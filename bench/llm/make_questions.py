@@ -152,6 +152,9 @@ def main():
     for f in sorted(os.listdir(os.path.join(ROOT, "cases"))):
         doc = json.load(open(os.path.join(ROOT, "cases", f), encoding="utf-8"))
         rid = doc["rule"]
+        # 실험 1판(96문항)을 고정한다. 그 뒤에 추가한 규칙(퇴직금·주휴수당 등)은 2판에서 넣는다.
+        if rid not in BUILD and rid not in ("kr.consumer.wedding.cancel", "kr.consumer.travel.cancel"):
+            continue
         for c in doc["cases"]:
             if c.get("오류"):
                 continue
