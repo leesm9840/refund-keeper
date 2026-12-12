@@ -39,12 +39,16 @@ register("kr.consumer.lodging.cancel", "숙박 예약 취소 환급", "소비자
          notes=("권고 기준. 공휴일 자동 판정은 2026~2027년만 들어 있다.",))
 
 register("kr.consumer.dining.refund", "음식점 예약보증금 환급", "소비자·환불",
-         dining_refund, [SOURCES["kftc_dining"]], effective_from=KFTC_2025_14, verified="2차 자료 교차 확인",
-         notes=("취소 시점별 환급 비율은 고시 원문 재확인이 남아 있다.",))
+         dining_refund, [SOURCES["kftc_dining"]], effective_from=KFTC_2025_14, verified="원문 대조 완료",
+         notes=("별표 2 '연회시설 운영업 외 외식업'을 국가법령정보센터에서 받은 별표 파일과 대조함(2026-12-12).",
+                "일반음식점: 1시간 전까지 전액, 그 뒤 25%, 예약부도 0. 예약기반음식점: 24시간 전까지 전액, 1시간 전까지 50%, 그 뒤 25%, 예약부도 0. 한도 20%·40%.",
+                "연회시설 운영업(돌잔치·회갑연 등)은 다루지 않는다.",))
 
 register("kr.consumer.travel.cancel", "국외 패키지여행 취소 위약금", "소비자·환불",
-         travel_cancel, [SRC_TRAVEL], verified="2차 자료 교차 확인",
-         notes=("구간 비율의 원문 대조 기록이 문서마다 달라 낮은 쪽으로 적었다.",))
+         travel_cancel, [SRC_TRAVEL], verified="원문 대조 완료",
+         notes=("별표 2 '국외여행'의 여섯 구간(30일 전까지 계약금 환급, 10%, 15%, 20%, 30%, 당일 50%)과 불가항력 비고를 별표 파일과 대조함(2026-12-12).",
+                "이 구간표가 처음 시행된 날은 확인하지 못해 시행일을 비워 둔다.",
+                "참가자 수 미달, 감염병 특례, 여행 출발 뒤의 일정 변경은 다루지 않는다.",))
 
 register("kr.consumer.installment.defense", "할부항변권 대상 여부", "소비자·결제",
          prepay_check, [SRC_INSTALLMENT], verified="원문 대조 완료",
