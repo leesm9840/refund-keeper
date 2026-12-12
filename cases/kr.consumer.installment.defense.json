@@ -1,0 +1,67 @@
+{
+ "rule": "kr.consumer.installment.defense",
+ "설명": "기대값은 tests/test_engine.py에 있던 손계산 값을 그대로 옮겼다.",
+ "cases": [
+  {
+   "이름": "30만 원 3개월 할부",
+   "입력": {
+    "amount": 300000,
+    "method": "card_installment",
+    "installment_months": 3
+   },
+   "기대": {
+    "할부항변권대상": true
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "금감원 소개 사례: 18만 원 3개월 할부",
+   "입력": {
+    "amount": 180000,
+    "method": "card_installment",
+    "installment_months": 3,
+    "sector": "pilates"
+   },
+   "기대": {
+    "할부항변권대상": false
+   },
+   "손계산": "20만 원 미만",
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "2개월 할부",
+   "입력": {
+    "amount": 500000,
+    "method": "card_installment",
+    "installment_months": 2
+   },
+   "기대": {
+    "할부항변권대상": false
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "일시불",
+   "입력": {
+    "amount": 500000,
+    "method": "card_lump",
+    "installment_months": 0,
+    "sector": "gym",
+    "contract_months": 12
+   },
+   "기대": {
+    "할부항변권대상": false
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "알 수 없는 결제 수단",
+   "입력": {
+    "amount": 500000,
+    "method": "point"
+   },
+   "오류": true,
+   "기준일": "2026-12-01"
+  }
+ ]
+}

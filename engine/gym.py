@@ -103,14 +103,3 @@ def gym_refund(
         "주의": notes,
     })
 
-
-# ---- 공통 틀 등록(계산 내용은 위 함수 그대로) ----
-from .core import register  # noqa: E402
-
-register(
-    "kr.consumer.gym.refund", "체육시설업 이용료 반환(중도 해지)", "소비자·환불",
-    gym_refund, [SOURCES["gym_decree"]],
-    effective_from=None,  # 2024-08-27은 개정일. 시행일은 원문에서 다시 확인해야 한다.
-    verified="원문 대조 완료",
-    notes=("2024-08-27 개정 별표 기준. 그 이전 계약에 적용되는 옛 기준은 넣지 않았다.",),
-)

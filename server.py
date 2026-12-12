@@ -18,6 +18,7 @@ from engine import (ENGINE_VERSION, RULESET_ID, SOURCES, RuleError, academy_refu
                     next_steps, owner_notice as _owner, request_message, short_summary,
                     wedding_cancel as _wedding, wedding_schedule, travel_cancel as _travel,
                     travel_schedule, prepay_check, closure_help, business_status)
+from engine import core as _core
 
 INSTRUCTIONS = """계약을 취소·해지할 때 돌려받을 금액을 법령·공정위 기준으로 계산해 주는 도구입니다.
 
@@ -273,6 +274,24 @@ def rules_info() -> dict:
         "실시간값": "사업자 상태 조회만 실시간입니다(국세청, 조회 시각 표시). 나머지는 입력이 같으면 결과가 같습니다.",
         "끝수처리": "원 미만 버림(법령·고시에 규정이 없어 도구 규칙으로 정함)",
     }
+
+
+@app.tool()
+@friendly
+def rule_list() -> dict:
+    """등록된 계산 규칙의 목록을 돌려줍니다. 규칙마다 근거, 시행일, 검증 상태(원문 대조 완료 / 2차 자료 교차 확인 / 미확인)가 붙습니다."""
+    return {"규칙": _core.list_rules()}
+
+
+@app.tool()
+@friendly
+def rule_calculate(rule_id: str, inputs: dict, as_of: str = "") -> dict:
+    """규칙 식별자로 계산합니다. as_of(YYYY-MM-DD)는 어느 시점의 법령·고시로 계산할지입니다. 비우면 오늘입니다.
+    그 시점에 적용할 판이 없으면 계산하지 않고 오류를 돌려줍니다. 입력 이름은 rule_list와 각 업종 도구 설명을 따릅니다."""
+    try:
+        return _core.calculate(rule_id, inputs, as_of or None)
+    except TypeError as e:
+        raise RuleError(f"입력 이름이 규칙과 맞지 않습니다: {e}") from e
 
 
 if __name__ == "__main__":

@@ -1,0 +1,124 @@
+{
+ "rule": "kr.consumer.dining.refund",
+ "설명": "기대값은 tests/test_engine.py에 있던 손계산 값을 그대로 옮겼다.",
+ "cases": [
+  {
+   "이름": "예약 기반 음식점, 30시간 전",
+   "입력": {
+    "total_amount": 300000,
+    "deposit": 120000,
+    "shop_type": "reservation_based",
+    "hours_before": 30
+   },
+   "기대": {
+    "기준환급액": 120000
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "예약 기반, 24시간 전(경계)",
+   "입력": {
+    "total_amount": 300000,
+    "deposit": 120000,
+    "shop_type": "reservation_based",
+    "hours_before": 24
+   },
+   "기대": {
+    "기준환급액": 120000
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "예약 기반, 3시간 전",
+   "입력": {
+    "total_amount": 300000,
+    "deposit": 120000,
+    "shop_type": "reservation_based",
+    "hours_before": 3
+   },
+   "기대": {
+    "기준환급액": 60000
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "예약 기반, 30분 전",
+   "입력": {
+    "total_amount": 300000,
+    "deposit": 120000,
+    "shop_type": "reservation_based",
+    "hours_before": 0.5
+   },
+   "기대": {
+    "기준환급액": 30000
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "예약 기반, 노쇼",
+   "입력": {
+    "total_amount": 300000,
+    "deposit": 120000,
+    "shop_type": "reservation_based",
+    "no_show": true
+   },
+   "기대": {
+    "기준환급액": 0
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "일반음식점, 일주일 전(2025년 보도 사례)",
+   "입력": {
+    "total_amount": 500000,
+    "deposit": 100000,
+    "shop_type": "general",
+    "hours_before": 168
+   },
+   "기대": {
+    "기준환급액": 100000
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "일반음식점, 한도를 넘게 낸 예약금",
+   "입력": {
+    "total_amount": 200000,
+    "deposit": 100000,
+    "shop_type": "general",
+    "no_show": true
+   },
+   "기대": {
+    "위약금한도": 40000,
+    "기준환급액": 60000
+   },
+   "손계산": "한도 20만×20%=4만, 10만-4만=6만 환급",
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "사전 고지가 없으면 일반음식점 기준",
+   "입력": {
+    "total_amount": 300000,
+    "deposit": 120000,
+    "shop_type": "reservation_based",
+    "hours_before": 3,
+    "notified": false
+   },
+   "기대": {
+    "적용유형": "일반음식점",
+    "기준환급액": 120000
+   },
+   "기준일": "2026-12-01"
+  },
+  {
+   "이름": "취소 시점이 없으면 거절",
+   "입력": {
+    "total_amount": 300000,
+    "deposit": 120000,
+    "shop_type": "general"
+   },
+   "오류": true,
+   "기준일": "2026-12-01"
+  }
+ ]
+}

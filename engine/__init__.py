@@ -8,6 +8,7 @@ from .messages import next_steps, request_message, short_summary
 from .prepay import business_status, closure_help, prepay_check
 from .travel import travel_cancel, travel_schedule
 from .wedding import wedding_cancel, wedding_schedule
+from . import core, rules  # noqa: E402,F401  (규칙 등록)
 
 __all__ = [
     "ENGINE_VERSION", "RULESET_ID", "SOURCES", "RuleError",

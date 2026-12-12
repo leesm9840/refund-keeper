@@ -29,7 +29,8 @@ def test_registered_gym_rule_matches_direct_call():
 def test_cases_all_pass():
     r = core.run_cases(CASES)
     assert r["실패"] == []
-    assert r["통과"] >= 7
+    assert r["통과"] >= 66
+    assert len(r["규칙별_사례수"]) == 7
 
 
 def test_versions_picked_by_date():
@@ -61,3 +62,24 @@ def test_describe_builds_schema():
 
 def test_gate_lists_rules_without_enough_cases():
     assert "kr.consumer.gym.refund" not in core.unverified_rules(CASES)
+
+
+def test_all_rules_have_enough_cases():
+    assert [r for r in core.unverified_rules(CASES) if not r.startswith("test.")] == []
+
+
+def test_refuses_before_effective_date():
+    args = {"total_cost": 10_000_000, "deposit": 1_000_000, "wedding_date": "2025-10-01", "cancel_date": "2025-06-01"}
+    with pytest.raises(RuleError):
+        core.calculate("kr.consumer.wedding.cancel", args, "2025-06-01")  # 고시 제2025-14호 시행 전
+
+
+def test_server_rule_tools():
+    import server as S
+    tool = lambda n: getattr(getattr(S, n), "fn", getattr(S, n))  # noqa: E731
+    ids = [r["id"] for r in tool("rule_list")()["규칙"]]
+    assert "kr.consumer.gym.refund" in ids and "kr.consumer.travel.cancel" in ids
+    r = tool("rule_calculate")("kr.consumer.gym.refund", {"fee": 1_000_000, "total": 150, "used": 30})
+    assert r["기준환급액"] == 700_000 and r["규칙"]["검증"] == "원문 대조 완료"
+    assert "오류" in tool("rule_calculate")("kr.consumer.wedding.cancel", {"total_cost": 1, "deposit": 0, "wedding_date": "2025-10-01", "cancel_date": "2025-06-01"}, "2025-06-01")
+    assert "오류" in tool("rule_calculate")("kr.consumer.gym.refund", {"없는입력": 1})

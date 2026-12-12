@@ -9,7 +9,7 @@
   - `prepay.py` 선결제 안전 점검·폐업 대응(할부항변권), 국세청 사업자 상태 조회
   - `check.py` 업체 제시액·공제 항목·약관 문구 점검
   - `messages.py` 요청 문구, 200자 요약, 다음 단계
-- `server.py` MCP 서버(Streamable HTTP, `/mcp`), 도구 10개
+- `server.py` MCP 서버(Streamable HTTP, `/mcp`), 도구 12개(업종별 10개 + 규칙 목록·규칙 계산 2개)
 - `tests/test_engine.py` 손으로 계산한 기대값 69건(기획서 5장의 시나리오 표 포함)
 - `docs/rules_sources.md` 기준별 출처와 검증 상태
 
