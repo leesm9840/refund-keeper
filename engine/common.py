@@ -137,9 +137,9 @@ def result_hash(payload: dict) -> str:
     return hashlib.sha256((ENGINE_VERSION + "|" + RULESET_ID + "|" + body).encode()).hexdigest()[:12]
 
 
-def finish(result: dict) -> dict:
-    """공통 꼬리표(기준 묶음, 안내문, 확인 코드)를 붙인다."""
-    result["기준묶음"] = RULESET_ID
+def finish(result: dict, ruleset: str | None = None) -> dict:
+    """공통 꼬리표(기준 묶음, 안내문, 확인 코드)를 붙인다. ruleset을 주면 그 이름을 기준 묶음으로 적는다."""
+    result["기준묶음"] = ruleset or RULESET_ID
     result["엔진버전"] = ENGINE_VERSION
     result["안내"] = DISCLAIMER
     result["확인코드"] = result_hash({k: v for k, v in result.items() if k != "확인코드"})

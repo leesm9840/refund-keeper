@@ -29,8 +29,8 @@ def test_registered_gym_rule_matches_direct_call():
 def test_cases_all_pass():
     r = core.run_cases(CASES)
     assert r["실패"] == []
-    assert r["통과"] >= 66
-    assert len(r["규칙별_사례수"]) == 7
+    assert r["통과"] >= 94
+    assert len(r["규칙별_사례수"]) == 10
 
 
 def test_versions_picked_by_date():

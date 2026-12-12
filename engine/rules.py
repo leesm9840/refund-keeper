@@ -8,6 +8,8 @@ from .common import SOURCES
 from .core import register
 from .dining import dining_refund
 from .gym import gym_refund
+from .labor import (SRC_LEAVE, SRC_NOTICE, _src_minwage, annual_leave_days,
+                    dismissal_notice_pay, make_minimum_wage_check)
 from .lodging import lodging_cancel
 from .prepay import SRC_INSTALLMENT, prepay_check
 from .travel import SOURCE as SRC_TRAVEL
@@ -43,3 +45,19 @@ register("kr.consumer.travel.cancel", "국외 패키지여행 취소 위약금",
 register("kr.consumer.installment.defense", "할부항변권 대상 여부", "소비자·결제",
          prepay_check, [SRC_INSTALLMENT], verified="원문 대조 완료",
          notes=("할부거래법 제16조와 시행령 제11조 조문 대조.",))
+
+# ---- 노동 (시제품) ----
+register("kr.labor.annual_leave.days", "연차 유급휴가 일수", "노동",
+         annual_leave_days, [SRC_LEAVE], verified="2차 자료 교차 확인",
+         notes=("2027년 시행 개정 제60조가 발생 일수를 바꾸는지 원문에서 다시 확인해야 한다.",))
+
+register("kr.labor.dismissal_notice.pay", "해고예고수당", "노동",
+         dismissal_notice_pay, [SRC_NOTICE], verified="2차 자료 교차 확인")
+
+# 같은 규칙의 두 판. 기준일로 고른다.
+_MW = [(2026, 10_320, "여러 보도와 고용노동부 자료에 인용된 2026년 시간급 교차 확인(2026-12-12). 고시 원문 대조 전"),
+       (2027, 10_700, "고용노동부 보도자료(2026-07-14)와 2026-08-05 고시 보도 교차 확인(2026-12-12). 고시 원문 대조 전")]
+for _y, _rate, _how in _MW:
+    register("kr.labor.minimum_wage.check", f"최저임금 미달 여부({_y}년)", "노동",
+             make_minimum_wage_check(_y, _rate, _how), [_src_minwage(_y, _rate, _how)],
+             effective_from=f"{_y}-01-01", effective_to=f"{_y}-12-31", verified="2차 자료 교차 확인")
