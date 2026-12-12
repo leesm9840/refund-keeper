@@ -95,7 +95,8 @@ def main():
         if errs:
             out.append(f"- {name}: 틀린 금액 {len(errs)}건, 정답 대비 차이 중앙값 {100 * errs[len(errs) // 2]:.0f}%")
     # 조건 A·B 짝 비교
-    pairs = [(n, n + "+engine") for n in runs if not n.endswith("+engine") and n + "+engine" in runs]
+    # 결과 파일 이름에서 '+'는 '_'로 바뀐다(run_eval.py)
+    pairs = [(n, n + suf) for n in runs for suf in ("_engine", "+engine") if n + suf in runs]
     if pairs:
         out += ["", "## 엔진 도구 유무 비교 (같은 문항 짝 비교)", ""]
         for a_name, b_name in pairs:
