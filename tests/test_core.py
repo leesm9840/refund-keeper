@@ -92,3 +92,9 @@ def test_cli(capsys):
     assert lawcalc.main(["calc", "kr.labor.minimum_wage.check", "hourly_wage=10500", "--as-of", "2027-03-01"]) == 0
     assert '"미달": true' in capsys.readouterr().out
     assert lawcalc.main(["calc", "kr.labor.minimum_wage.check", "hourly_wage=10500", "--as-of", "2025-03-01"]) == 2
+
+
+def test_gym_refuses_before_2024_08_28():
+    with pytest.raises(RuleError):
+        core.calculate("kr.consumer.gym.refund", {"fee": 600_000, "total": 180, "used": 60}, "2024-08-27")
+    assert core.calculate("kr.consumer.gym.refund", {"fee": 600_000, "total": 180, "used": 60}, "2024-08-28")["기준환급액"] == 340_000
