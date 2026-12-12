@@ -36,17 +36,22 @@ def ask(question: str) -> str:
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}",
                                           # 기본값 'Python-urllib'는 Groq(Cloudflare)가 403으로 막는다
                                           "User-Agent": "refund-keeper-llm-eval/1.0"})
-    for attempt in range(4):
+    for attempt in range(10):
         try:
-            with urllib.request.urlopen(req, timeout=90) as r:  # noqa: S310
-                return json.loads(r.read().decode())["choices"][0]["message"]["content"]
+            with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310
+                return json.loads(r.read().decode())["choices"][0]["message"]["content"] or ""
         except urllib.error.HTTPError as e:
             # 상태 코드와 서버 메시지 앞부분만 남긴다(키는 응답에 들어 있지 않다)
             msg = e.read().decode("utf-8", "replace")[:300].replace("\n", " ")
-            if e.code in (400, 401, 403, 404) or attempt == 3:
+            if e.code in (400, 401, 403, 404) or attempt == 9:
                 return f"[호출 실패: HTTP {e.code} {msg}]"
+            # 429(사용량 한도)는 서버가 알려 준 시간만큼 기다렸다 다시 묻는다
+            m = re.search(r"try again in ([\d.]+)(ms|s|m)", msg)
+            wait = float(m.group(1)) * {"ms": 0.001, "s": 1, "m": 60}[m.group(2)] if m else 10 * (attempt + 1)
+            print(f"    (한도 대기 {wait + 1:.0f}초)")
+            time.sleep(min(wait + 1, 600))
         except Exception as e:  # noqa: BLE001
-            if attempt == 3:
+            if attempt == 9:
                 return f"[호출 실패: {type(e).__name__} {e}]"
             time.sleep(5 * (attempt + 1))
     return ""
@@ -94,6 +99,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--fake", choices=["engine", "zero"], default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--resume", action="store_true", help="이전 결과 파일에서 호출에 실패한 문항만 다시 묻는다")
     ap.add_argument("--models", action="store_true", help="이 키로 쓸 수 있는 모델 이름만 보여 준다")
     a = ap.parse_args()
     if a.models:
@@ -105,8 +111,18 @@ def main():
     name = a.fake and f"fake-{a.fake}" or os.environ.get("LLM_MODEL", "model")
     out = a.out or os.path.join(HERE, "results", f"{re.sub(r'[^A-Za-z0-9._-]', '_', name)}.jsonl")
     os.makedirs(os.path.dirname(out), exist_ok=True)
+    done = {}
+    if a.resume and os.path.exists(out):
+        for x in open(out, encoding="utf-8"):
+            r = json.loads(x)
+            if not r["answer_text"].startswith("[호출 실패"):
+                done[r["id"]] = r
+        print(f"이전 결과 {len(done)}문항은 그대로 두고 나머지만 묻습니다.")
     rows = []
     for i, q in enumerate(qs, 1):
+        if q["id"] in done:
+            rows.append(done[q["id"]])
+            continue
         if a.fake == "engine":
             g = q["gold"]
             text = "정답: " + ("예" if g is True else "아니오" if g is False else f"{g:,}" + ("일" if q["answer_type"] == "days" else "원"))
@@ -114,17 +130,24 @@ def main():
             text = "정답: 0원"
         else:
             text = ask(q["question"])
-            time.sleep(float(os.environ.get("LLM_SLEEP", "1.5")))
+            time.sleep(float(os.environ.get("LLM_SLEEP", "3")))
         got = parse(text, q["answer_type"])
         rows.append({**q, "model": name, "answer_text": text, "parsed": got, "correct": got == q["gold"]})
+        save(out, rows + [d for k, d in done.items() if k not in {r["id"] for r in rows}])  # 중간에 멈춰도 남도록
         print(f"[{i}/{len(qs)}] {'O' if got == q['gold'] else 'X'} {q['id']} 정답={q['gold']} 답={got}")
         if text.startswith("[호출 실패"):
             print("   ", text[:240])
-    with open(out, "w", encoding="utf-8") as fh:
-        for r in rows:
-            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    save(out, rows)
     summary(rows, name)
     print("결과 파일:", out)
+
+
+def save(path, rows):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    os.replace(tmp, path)
 
 
 def summary(rows, name):
