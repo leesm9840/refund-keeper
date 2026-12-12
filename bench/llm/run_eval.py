@@ -63,7 +63,10 @@ def ask(question: str, with_engine: bool = False):
     if not with_engine:
         msg = _post({"model": model, "temperature": 0,
                      "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]})
-        return (msg if isinstance(msg, str) else msg.get("content") or ""), []
+        if isinstance(msg, str):
+            return msg, []
+        # 추론 모델이 생각만 하고 본문을 비워 보내는 경우가 있다(gpt-oss-20b). 오답이 아니라 실패로 남겨 --resume 때 다시 묻는다.
+        return (msg.get("content") or "").strip() or "[호출 실패: 빈 응답]", []
     from tools_b import SYSTEM_B, TOOLS, run_tool
     msgs = [{"role": "system", "content": SYSTEM_B}, {"role": "user", "content": question}]
     calls = []
@@ -73,7 +76,7 @@ def ask(question: str, with_engine: bool = False):
             return msg, calls
         tcs = msg.get("tool_calls") or []
         if not tcs:
-            return msg.get("content") or "", calls
+            return (msg.get("content") or "").strip() or "[호출 실패: 빈 응답]", calls
         msgs.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": tcs})
         for tc in tcs:
             out = run_tool(tc["function"].get("arguments", "{}"))
@@ -146,7 +149,7 @@ def main():
     if a.resume and os.path.exists(out):
         for x in open(out, encoding="utf-8"):
             r = json.loads(x)
-            if not r["answer_text"].startswith("[호출 실패"):
+            if r["answer_text"].strip() and not r["answer_text"].startswith("[호출 실패"):
                 done[r["id"]] = r
         print(f"이전 결과 {len(done)}문항은 그대로 두고 나머지만 묻습니다.")
     rows = []
