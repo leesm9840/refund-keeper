@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,14 +33,21 @@ def ask(question: str) -> str:
         sys.exit("LLM_BASE_URL, LLM_API_KEY, LLM_MODEL 환경 변수를 먼저 넣어 주세요.")
     body = {"model": model, "temperature": 0, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]}
     req = urllib.request.Request(base.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}",
+                                          # 기본값 'Python-urllib'는 Groq(Cloudflare)가 403으로 막는다
+                                          "User-Agent": "refund-keeper-llm-eval/1.0"})
     for attempt in range(4):
         try:
             with urllib.request.urlopen(req, timeout=90) as r:  # noqa: S310
                 return json.loads(r.read().decode())["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as e:
+            # 상태 코드와 서버 메시지 앞부분만 남긴다(키는 응답에 들어 있지 않다)
+            msg = e.read().decode("utf-8", "replace")[:300].replace("\n", " ")
+            if e.code in (400, 401, 403, 404) or attempt == 3:
+                return f"[호출 실패: HTTP {e.code} {msg}]"
         except Exception as e:  # noqa: BLE001
             if attempt == 3:
-                return f"[호출 실패: {type(e).__name__}]"
+                return f"[호출 실패: {type(e).__name__} {e}]"
             time.sleep(5 * (attempt + 1))
     return ""
 
@@ -89,6 +97,8 @@ def main():
         got = parse(text, q["answer_type"])
         rows.append({**q, "model": name, "answer_text": text, "parsed": got, "correct": got == q["gold"]})
         print(f"[{i}/{len(qs)}] {'O' if got == q['gold'] else 'X'} {q['id']} 정답={q['gold']} 답={got}")
+        if text.startswith("[호출 실패"):
+            print("   ", text[:240])
     with open(out, "w", encoding="utf-8") as fh:
         for r in rows:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
