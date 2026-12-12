@@ -48,11 +48,13 @@ register("kr.consumer.installment.defense", "할부항변권 대상 여부", "�
 
 # ---- 노동 (시제품) ----
 register("kr.labor.annual_leave.days", "연차 유급휴가 일수", "노동",
-         annual_leave_days, [SRC_LEAVE], verified="2차 자료 교차 확인",
-         notes=("2027년 시행 개정 제60조가 발생 일수를 바꾸는지 원문에서 다시 확인해야 한다.",))
+         annual_leave_days, [SRC_LEAVE], verified="원문 대조 완료",
+         notes=("현행 본문(시행 2026-12-10)과 대조함. 2027년에 시행될 개정이 있는지는 따로 확인해야 한다.",
+                "5명 미만 사업장 제외는 시행령 별표 1 원문 대조 전.",))
 
 register("kr.labor.dismissal_notice.pay", "해고예고수당", "노동",
-         dismissal_notice_pay, [SRC_NOTICE], verified="2차 자료 교차 확인")
+         dismissal_notice_pay, [SRC_NOTICE], verified="원문 대조 완료",
+         notes=("현행 본문(시행 2026-12-10)과 대조함. 예외 제3호의 구체적 사유(고용노동부령)는 다루지 않는다.",))
 
 # 같은 규칙의 두 판. 기준일로 고른다.
 _MW = [(2026, 10_320, "여러 보도와 고용노동부 자료에 인용된 2026년 시간급 교차 확인(2026-12-12). 고시 원문 대조 전"),

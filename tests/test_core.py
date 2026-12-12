@@ -83,3 +83,12 @@ def test_server_rule_tools():
     assert r["기준환급액"] == 700_000 and r["규칙"]["검증"] == "원문 대조 완료"
     assert "오류" in tool("rule_calculate")("kr.consumer.wedding.cancel", {"total_cost": 1, "deposit": 0, "wedding_date": "2025-10-01", "cancel_date": "2025-06-01"}, "2025-06-01")
     assert "오류" in tool("rule_calculate")("kr.consumer.gym.refund", {"없는입력": 1})
+
+
+def test_cli(capsys):
+    import lawcalc
+    assert lawcalc.main(["cases"]) == 0
+    assert "통과" in capsys.readouterr().out
+    assert lawcalc.main(["calc", "kr.labor.minimum_wage.check", "hourly_wage=10500", "--as-of", "2027-03-01"]) == 0
+    assert '"미달": true' in capsys.readouterr().out
+    assert lawcalc.main(["calc", "kr.labor.minimum_wage.check", "hourly_wage=10500", "--as-of", "2025-03-01"]) == 2
