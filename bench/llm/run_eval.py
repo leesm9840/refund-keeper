@@ -52,7 +52,24 @@ def ask(question: str) -> str:
     return ""
 
 
+def list_models():
+    base, key = os.environ.get("LLM_BASE_URL", ""), os.environ.get("LLM_API_KEY", "")
+    if not (base and key):
+        sys.exit("LLM_BASE_URL, LLM_API_KEY 환경 변수를 먼저 넣어 주세요.")
+    req = urllib.request.Request(base.rstrip("/") + "/models",
+                                 headers={"Authorization": f"Bearer {key}", "User-Agent": "refund-keeper-llm-eval/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
+            data = json.loads(r.read().decode()).get("data", [])
+    except urllib.error.HTTPError as e:
+        sys.exit(f"HTTP {e.code} {e.read().decode('utf-8', 'replace')[:300]}")
+    for m in sorted(d.get("id", "") for d in data):
+        print(m)
+
+
 def parse(text: str, typ: str):
+    if text.startswith("[호출 실패"):
+        return None
     line = text
     m = re.findall(r"정답\s*[:：]\s*(.+)", text)
     if m:
@@ -77,7 +94,11 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--fake", choices=["engine", "zero"], default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--models", action="store_true", help="이 키로 쓸 수 있는 모델 이름만 보여 준다")
     a = ap.parse_args()
+    if a.models:
+        list_models()
+        return
     qs = [json.loads(x) for x in open(os.path.join(HERE, "questions.jsonl"), encoding="utf-8")]
     if a.limit:
         qs = qs[:a.limit]
