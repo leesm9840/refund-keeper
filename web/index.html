@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>생활 법령 계산기</title>
+<meta name="claude:search" content="생활 법령 계산기는 헬스장·학원 환불, 예식장·숙박·여행 취소 위약금, 퇴직금·주휴수당·연차 같은 금액을 법령과 공정위 고시 기준으로 계산하는 웹앱입니다. 항목을 고르고 숫자와 날짜를 넣으면 근거 조문과 계산식, 확인코드가 함께 나옵니다. 계산은 브라우저 안에서만 돌아 입력값이 밖으로 나가지 않습니다. 흰 바탕에 짙은 남색과 초록 포인트의 단정한 계산기 화면입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700&family=Inter+Tight:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#0f1420);--card:light-dark(#fff,#171e2d);--ink:light-dark(#121826,#eef1f7);--ink2:light-dark(#4b5567,#aab3c5);--line:light-dark(#e2e6ee,#2a3346);--acc:light-dark(#0b6b4f,#3fd39b);--navy:light-dark(#16213e,#9fb4ff);--warn:light-dark(#9a5b00,#ffc46b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 18px}
+.num{font-family:"Inter Tight",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--navy);color:#fff;padding:26px 0 22px}
+:root[data-theme=dark] header,@media (prefers-color-scheme:dark){}
+header h1{font:700 clamp(28px,5vw,44px)/1.1 "Noto Sans KR",sans-serif;margin:0 0 8px;color:#fff}
+header p{margin:0;color:#d5dcf0;max-width:62ch}
+.status{margin-top:14px;font-size:14px;color:#d5dcf0}
+.status b{color:#7ff0c3}
+</style>
+<header><div class="wrap">
+<h1>생활 법령 계산기</h1>
+<p>환불·위약금·수당을 법령과 공정위 고시 그대로 계산합니다. 결과마다 근거 조문, 계산식, 확인코드가 붙습니다.</p>
+<div class="status" id="status">계산 엔진을 불러오는 중… (처음 한 번, 약 10MB)</div>
+</div></header>
+
+<style>
+main{padding:22px 0 40px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px}
+@media(max-width:780px){main{grid-template-columns:minmax(0,1fr)}}
+nav h2,.panel h2{font-size:15px;color:var(--ink2);margin:0 0 8px;font-weight:600}
+.grp{margin-bottom:14px}
+.rule{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 6px;min-height:44px;cursor:pointer}
+.rule[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 4px 0 0 var(--acc)}
+.rule small{display:block;color:var(--ink2);font-size:12.5px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.panel h3{font-size:22px;margin:0 0 4px}
+.src{color:var(--ink2);font-size:14px;margin:0 0 16px}
+.f{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-bottom:14px}
+.f label{font-weight:600;font-size:15px}
+.f .hint{color:var(--ink2);font-size:13px}
+.f input[type=text],.f input[type=number],.f input[type=date],.f select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}
+.chk input{width:22px;height:22px}
+.go{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:700;font-size:17px;cursor:pointer}
+.go:disabled{opacity:.5;cursor:wait}
+.ex{background:none;border:1px dashed var(--line);border-radius:10px;padding:8px 12px;min-height:44px;cursor:pointer;color:var(--ink2);margin-bottom:14px}
+</style>
+<main class="wrap">
+<nav aria-label="계산 항목" id="nav"></nav>
+<section>
+<div class="panel" id="form"><p class="src">왼쪽에서 계산할 항목을 고르세요.</p></div>
+<div id="out"></div>
+</section>
+</main>
+
+<style>
+.res{margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.big{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin-bottom:12px}
+.big .k{color:var(--ink2);font-size:15px}
+.big .v{font:700 clamp(30px,6vw,44px)/1.1 "Inter Tight",sans-serif;color:var(--acc)}
+.kv{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:6px 14px;font-size:15px;margin:8px 0}
+.kv dt{color:var(--ink2)}
+.kv dd{margin:0}
+.res h4{margin:16px 0 6px;font-size:15px}
+.res ul{margin:0;padding-left:20px}
+.code{font-family:"Inter Tight",monospace;background:var(--bg);border-radius:8px;padding:2px 8px}
+.err{color:var(--warn);font-weight:600}
+.badge{display:inline-block;font-size:12.5px;border:1px solid var(--acc);color:var(--acc);border-radius:99px;padding:1px 10px;margin-left:6px;vertical-align:2px}
+footer{padding:20px 0 60px;color:var(--ink2);font-size:13.5px;border-top:1px solid var(--line)}
+footer a{color:var(--ink2)}
+</style>
+<footer class="wrap">
+<p>공개된 법령·고시 기준을 그대로 계산한 결과이며 법률 자문이 아닙니다. 계약서에 더 유리한 약정이 있으면 그 약정이 우선할 수 있습니다. 입력값은 이 브라우저 안에서만 계산되고 어디에도 보내지지 않습니다.</p>
+<p>계산 엔진: <a href="https://github.com/leesm9840/refund-keeper">refund-keeper</a> (Apache-2.0) · 규칙 13개, 손계산 검증 사례와 시험 96개 통과</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/pyodide@0.26.4/pyodide.js"></script>
+<script>
+{
+const MONEY='money',INT='int',NUM='num',DATE='date',BOOL='bool',SEL='select';
+const FAULT={consumer:'내 사정(소비자)',business:'업체 사정'};
+const SPEC={
+'kr.consumer.gym.refund':{g:'소비자·환불',f:[
+ {k:'fee',l:'실제로 결제한 이용료',t:MONEY,req:1,h:'할인 받은 금액 그대로. 가입비 포함, 보증금 제외'},
+ {k:'contract',l:'계약 형태',t:SEL,o:{period:'기간제(개월권)',count:'횟수제(PT 등)'},d:'period'},
+ {k:'total',l:'전체 기간(일) 또는 전체 횟수',t:INT,h:'기간제는 일수, 횟수제는 회수'},
+ {k:'used',l:'이미 이용한 일수 또는 횟수',t:INT,d:0},
+ {k:'fault',l:'해지 사유',t:SEL,o:FAULT,d:'consumer'},
+ {k:'hold_days',l:'정지(홀딩)한 일수',t:INT,d:0}],
+ ex:{fee:1000000,contract:'period',total:150,used:30}},
+'kr.education.academy.refund':{g:'소비자·환불',f:[
+ {k:'monthly_fee',l:'한 달 교습비',t:MONEY,req:1},
+ {k:'months',l:'결제한 개월 수',t:INT,d:1},
+ {k:'current_month',l:'지금 몇 번째 달인지',t:INT,d:1},
+ {k:'sessions_total',l:'이번 달 전체 수업 횟수',t:INT,h:'횟수로 따질 때만'},
+ {k:'sessions_elapsed',l:'이번 달 이미 지난 수업 횟수',t:INT,d:0}],
+ ex:{monthly_fee:300000,months:1,current_month:1,sessions_total:8,sessions_elapsed:3}},
+'kr.consumer.wedding.cancel':{g:'소비자·환불',f:[
+ {k:'total_cost',l:'총 예식 비용',t:MONEY,req:1},{k:'deposit',l:'낸 계약금',t:MONEY,req:1},
+ {k:'wedding_date',l:'예식일',t:DATE,req:1},{k:'cancel_date',l:'취소 통보일',t:DATE,req:1},
+ {k:'contract_date',l:'계약일',t:DATE,h:'계약 직후 청약철회 여부 판단에 씀'},
+ {k:'replacement_booked',l:'그 날짜에 다른 예약이 잡혔다',t:BOOL},
+ {k:'fault',l:'취소 사유',t:SEL,o:FAULT,d:'consumer'}],
+ ex:{total_cost:20000000,deposit:2000000,wedding_date:'2027-05-15',cancel_date:'2027-03-01'}},
+'kr.consumer.lodging.cancel':{g:'소비자·환불',f:[
+ {k:'total_fee',l:'총 숙박 요금',t:MONEY,req:1},{k:'paid',l:'이미 낸 금액',t:MONEY,h:'비우면 총 요금 전액을 낸 것으로 봄'},
+ {k:'checkin_date',l:'입실일',t:DATE,req:1},{k:'cancel_date',l:'취소일',t:DATE,req:1},
+ {k:'fault',l:'취소 사유',t:SEL,o:FAULT,d:'consumer'},
+ {k:'eve_of_holiday',l:'입실일이 공휴일 전날이다',t:BOOL},{k:'disaster',l:'천재지변으로 갈 수 없다',t:BOOL}],
+ ex:{total_fee:240000,checkin_date:'2027-01-23',cancel_date:'2027-01-20'}},
+'kr.consumer.dining.refund':{g:'소비자·환불',f:[
+ {k:'total_amount',l:'총 이용 예정 금액',t:MONEY,req:1},{k:'deposit',l:'낸 예약보증금',t:MONEY,req:1},
+ {k:'shop_type',l:'가게 유형',t:SEL,o:{general:'일반음식점',reservation_based:'예약기반음식점(오마카세 등)'},d:'general'},
+ {k:'hours_before',l:'이용 시각까지 남은 시간(시간)',t:NUM,h:'예: 3.5'},
+ {k:'no_show',l:'연락 없이 가지 않았다',t:BOOL},{k:'bulk_or_group',l:'단체 예약이다',t:BOOL}],
+ ex:{total_amount:400000,deposit:80000,shop_type:'reservation_based',hours_before:10}},
+'kr.consumer.travel.cancel':{g:'소비자·환불',f:[
+ {k:'tour_price',l:'여행 요금',t:MONEY,req:1},{k:'paid',l:'이미 낸 금액',t:MONEY,req:1},
+ {k:'depart_date',l:'출발일',t:DATE,req:1},{k:'cancel_date',l:'취소 통보일',t:DATE,req:1},
+ {k:'unavoidable',l:'천재지변·질병 등 불가항력이다',t:BOOL},{k:'special_terms',l:'특약을 따로 맺었다',t:BOOL}],
+ ex:{tour_price:1500000,paid:1500000,depart_date:'2027-02-10',cancel_date:'2027-02-02'}},
+'kr.consumer.bus.ticket_refund':{g:'소비자·교통',f:[
+ {k:'fare',l:'승차권 요금',t:MONEY,req:1},
+ {k:'stage',l:'취소한 때',t:SEL,o:{'2days_before':'출발 2일 전까지','1day_to_3h':'출발 1일 전 ~ 3시간 전','under_3h':'출발 3시간 전 ~ 출발 전','after_departure':'출발 후 ~ 도착 전','after_arrival':'도착시간 지남'},d:'1day_to_3h',req:1},
+ {k:'day_type',l:'요일 구분',t:SEL,o:{weekday:'평일',weekend:'주말',holiday:'명절'},d:'weekday'}],
+ ex:{fare:23400,stage:'under_3h',day_type:'weekend'}},
+'kr.consumer.installment.defense':{g:'소비자·결제',f:[
+ {k:'amount',l:'결제 금액',t:MONEY,req:1},
+ {k:'method',l:'결제 방법',t:SEL,o:{card_installment:'신용카드 할부',card_lump:'신용카드 일시불',cash:'현금',transfer:'계좌이체'},d:'card_lump'},
+ {k:'installment_months',l:'할부 개월 수',t:INT,d:0},
+ {k:'sector',l:'업종',t:SEL,o:{gym:'헬스장',pilates:'필라테스',yoga:'요가',academy:'학원',other:'기타'},d:'gym'},
+ {k:'contract_months',l:'계약 기간(개월)',t:INT,d:0}],
+ ex:{amount:1200000,method:'card_installment',installment_months:6,sector:'pilates',contract_months:6}},
+'kr.labor.severance.pay':{g:'노동',f:[
+ {k:'wages_3m',l:'퇴직 전 3개월 동안 받은 임금 총액',t:MONEY,req:1},
+ {k:'days_3m',l:'그 3개월의 총 일수',t:INT,req:1,h:'보통 89~92일'},
+ {k:'service_days',l:'계속 근로한 일수',t:INT,req:1},
+ {k:'weekly_hours',l:'1주 소정근로시간',t:NUM,d:40},
+ {k:'daily_ordinary_wage',l:'1일 통상임금',t:MONEY,h:'평균임금보다 높으면 이 값을 씀'}],
+ ex:{wages_3m:9000000,days_3m:92,service_days:800}},
+'kr.labor.weekly_holiday.pay':{g:'노동',f:[
+ {k:'hourly_wage',l:'시급',t:MONEY,req:1},{k:'weekly_hours',l:'1주 소정근로시간',t:NUM,req:1},
+ {k:'attended_all',l:'그 주 소정근로일을 모두 나왔다',t:BOOL,d:true}],
+ ex:{hourly_wage:10320,weekly_hours:20,attended_all:true}},
+'kr.labor.annual_leave.days':{g:'노동',f:[
+ {k:'years_completed',l:'계속 근로한 만 연수',t:INT,req:1,h:'1년 미만이면 0'},
+ {k:'attended_80',l:'지난 1년 출근율이 80% 이상',t:BOOL,d:true},
+ {k:'months_perfect',l:'개근한 달 수',t:INT,d:0,h:'1년 미만일 때'},
+ {k:'weekly_hours',l:'1주 소정근로시간',t:NUM,d:40},
+ {k:'workers_5plus',l:'상시 근로자 5명 이상 사업장',t:BOOL,d:true}],
+ ex:{years_completed:3}},
+'kr.labor.dismissal_notice.pay':{g:'노동',f:[
+ {k:'daily_ordinary_wage',l:'1일 통상임금',t:MONEY,req:1},
+ {k:'notice_days',l:'해고를 며칠 전에 알렸나',t:INT,d:0},
+ {k:'service_under_3_months',l:'계속 근로 3개월 미만',t:BOOL}],
+ ex:{daily_ordinary_wage:82560,notice_days:10}},
+'kr.labor.minimum_wage.check':{g:'노동',f:[
+ {k:'hourly_wage',l:'시급',t:MONEY,h:'시급이나 월급 중 하나'},{k:'monthly_wage',l:'월급',t:MONEY},
+ {k:'monthly_hours',l:'월 소정근로시간(유급 주휴 포함)',t:NUM,d:209}],
+ ex:{monthly_wage:2100000,monthly_hours:209},asof:1}
+};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let py=null,RULES=[],cur=null;
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function nav(){
+ const groups={};for(const r of RULES){if(!SPEC[r.id])continue;(groups[SPEC[r.id].g]=groups[SPEC[r.id].g]||{})[r.id]=groups[SPEC[r.id].g][r.id]||r}
+ $('nav').innerHTML=Object.entries(groups).map(([g,rs])=>`<div class="grp"><h2>${esc(g)}</h2>${Object.values(rs).map(r=>`<button class="rule" data-id="${esc(r.id)}" aria-pressed="${cur===r.id}">${esc(r['이름'].replace(/\(\d{4}년.*?\)/,''))}<small>${esc(r['검증'])}</small></button>`).join('')}</div>`).join('');
+}
+function field(x){
+ const id='i_'+x.k,h=x.h?`<span class="hint">${esc(x.h)}</span>`:'';
+ if(x.t===BOOL)return `<div class="f"><label class="chk"><input type="checkbox" id="${id}" ${x.d?'checked':''}> ${esc(x.l)}</label>${h}</div>`;
+ if(x.t===SEL)return `<div class="f"><label for="${id}">${esc(x.l)}</label><select id="${id}">${Object.entries(x.o).map(([v,l])=>`<option value="${esc(v)}" ${v===x.d?'selected':''}>${esc(l)}</option>`).join('')}</select>${h}</div>`;
+ const type=x.t===DATE?'date':'text',mode=x.t===DATE?'':` inputmode="${x.t===NUM?'decimal':'numeric'}"`;
+ const ph=x.t===MONEY?'원':'';
+ return `<div class="f"><label for="${id}">${esc(x.l)}${x.req?'':' <span class="hint">(선택)</span>'}</label><input type="${type}" id="${id}"${mode} placeholder="${ph}" value="${x.d!==undefined&&x.t!==BOOL?esc(x.d):''}">${h}</div>`;
+}
+function form(id){
+ cur=id;nav();const s=SPEC[id],r=RULES.find(r=>r.id===id);
+ $('form').innerHTML=`<h3>${esc(r['이름'].replace(/\(\d{4}년.*?\)/,''))}</h3><p class="src">근거: ${esc(r['근거'].join(', '))}</p>
+ ${s.asof?`<div class="f"><label for="asof">기준 연도</label><select id="asof"><option value="2026-06-30">2026년</option><option value="2027-06-30" selected>2027년</option></select></div>`:''}
+ ${id==='kr.consumer.bus.ticket_refund'?`<div class="f"><label for="asof">승차일 연도</label><select id="asof"><option value="2025-06-30">2025년</option><option value="2026-06-30">2026년</option><option value="2027-06-30" selected>2027년 이후</option></select></div>`:''}
+ <button class="ex" id="ex">예시 값 채우기</button>
+ ${s.f.map(field).join('')}<button class="go" id="go" ${py?'':'disabled'}>계산하기</button>`;
+ $('out').innerHTML='';
+}
+function collect(){
+ const s=SPEC[cur],o={};
+ for(const x of s.f){const e=$('i_'+x.k);
+  if(x.t===BOOL){o[x.k]=e.checked;continue}
+  const v=e.value.trim();if(v===''){if(x.req)throw new Error(`'${x.l}'을(를) 입력해 주세요.`);continue}
+  if(x.t===MONEY||x.t===INT){const n=Number(v.replace(/[,원\s]/g,''));if(!Number.isInteger(n))throw new Error(`'${x.l}'은(는) 정수로 입력해 주세요.`);o[x.k]=n}
+  else if(x.t===NUM){const n=Number(v);if(!isFinite(n))throw new Error(`'${x.l}'은(는) 숫자로 입력해 주세요.`);o[x.k]=n}
+  else o[x.k]=v}
+ return o;
+}
+const fmt=v=>typeof v==='boolean'?(v?'예':'아니오'):typeof v==='number'?v.toLocaleString('ko-KR'):String(v);
+const MAIN=/^(기준환급액|환급액|반환액|돌려받을|위약금$|배상액|퇴직금|주휴수당|해고예고수당|연차일수|할부항변권대상|미달|월부족액)/;
+function show(r){
+ const main=Object.entries(r).filter(([k,v])=>MAIN.test(k)&&(typeof v!=='object'));
+ const skip=new Set(['근거','주의','안내','규칙','확인코드','기준묶음','엔진버전','입력','공제내역','다음단계']);
+ const rest=Object.entries(r).filter(([k,v])=>!skip.has(k)&&!main.some(m=>m[0]===k));
+ const kv=o=>`<dl class="kv">${Object.entries(o).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v)?v.map(x=>typeof x==='object'?Object.values(x).join(' · '):x).join(' / '):typeof v==='object'&&v?Object.entries(v).map(([a,b])=>a+': '+fmt(b)).join(', '):fmt(v))}</dd>`).join('')}</dl>`;
+ let h=`<div class="res" role="status">`;
+ h+=main.map(([k,v])=>`<div class="big"><span class="k">${esc(k)}</span><span class="v num">${esc(fmt(v))}${typeof v==='number'&&!/일수/.test(k)?'<span style="font-size:.5em"> 원</span>':''}</span></div>`).join('');
+ h+=kv(Object.fromEntries(rest));
+ if(r['공제내역'])h+=`<h4>공제 내역</h4><ul>${r['공제내역'].map(d=>`<li>${esc(d['항목'])}: <b class="num">${esc(fmt(d['금액']))}원</b> <span class="hint">(${esc(d['계산식']||'')})</span></li>`).join('')}</ul>`;
+ if(r['근거'])h+=`<h4>근거</h4><ul>${r['근거'].map(s=>`<li>${esc(s['이름'])} <span class="hint">${esc([s['구분'],s['기준일'],s['효력']].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`;
+ if(r['주의'])h+=`<h4>주의</h4><ul>${r['주의'].map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+ if(r['규칙'])h+=`<p class="hint">규칙 ${esc(r['규칙'].id)} · ${esc(r['규칙']['검증'])}<span class="badge">확인코드 <span class="code">${esc(r['확인코드']||'')}</span></span></p>`;
+ h+=`<p class="hint">${esc(r['안내']||'')}</p></div>`;
+ $('out').innerHTML=h;
+}
+async function run(){
+ const btn=$('go');btn.disabled=true;
+ try{const inp=collect();const asof=$('asof')?$('asof').value:today();
+  py.globals.set('RID',cur);py.globals.set('INP',JSON.stringify(inp));py.globals.set('ASOF',asof);
+  const res=py.runPython(`import json\nfrom engine.core import calculate\nfrom engine.common import RuleError\ntry:\n    _o=json.dumps(calculate(RID,json.loads(INP),ASOF),ensure_ascii=False,default=str)\nexcept (RuleError,ValueError,TypeError) as e:\n    _o=json.dumps({"오류":str(e)},ensure_ascii=False)\n_o`);
+  const r=JSON.parse(res);if(r['오류'])$('out').innerHTML=`<div class="res"><p class="err">${esc(r['오류'])}</p></div>`;else show(r);
+ }catch(e){$('out').innerHTML=`<div class="res"><p class="err">${esc(e.message)}</p></div>`}
+ btn.disabled=false;
+}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.id)form(t.dataset.id);
+ else if(t.id==='go')run();
+ else if(t.id==='ex'){const s=SPEC[cur];for(const x of s.f){const el=$('i_'+x.k),v=s.ex[x.k];if(v===undefined)continue;if(x.t===BOOL)el.checked=!!v;else el.value=v}}});
+const FILES=['__init__','common','core','messages','check','gym','academy','wedding','lodging','dining','travel','prepay','labor','transport','rules'];
+(async()=>{
+ try{
+  py=await loadPyodide({indexURL:'https://cdn.jsdelivr.net/npm/pyodide@0.26.4/'});
+  py.FS.mkdir('/home/pyodide/engine');
+  for(const f of FILES){const t=await (await fetch('../engine/'+f+'.py')).text();py.FS.writeFile('/home/pyodide/engine/'+f+'.py',t)}
+  py.runPython('import sys\nsys.path.insert(0,"/home/pyodide")\nimport engine.rules');
+  RULES=JSON.parse(py.runPython('import json\nfrom engine.core import list_rules\njson.dumps(list_rules(),ensure_ascii=False)'));
+  $('status').innerHTML='<b>준비됨</b> · 규칙 '+new Set(RULES.map(r=>r.id)).size+'개 · 계산은 이 브라우저 안에서만 돌아갑니다';
+  nav();form('kr.consumer.gym.refund');
+ }catch(e){$('status').textContent='엔진을 불러오지 못했습니다: '+e.message}
+})();
+}
+</script>
+</body>
+</html>
