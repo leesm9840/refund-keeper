@@ -234,7 +234,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  if(t.dataset.id)form(t.dataset.id);
  else if(t.id==='go')run();
  else if(t.id==='ex'){const s=SPEC[cur];for(const x of s.f){const el=$('i_'+x.k),v=s.ex[x.k];if(v===undefined)continue;if(x.t===BOOL)el.checked=!!v;else el.value=v}}});
-const FILES=['__init__','common','core','messages','check','gym','academy','wedding','lodging','dining','travel','prepay','labor','transport','rules'];
+const FILES=['__init__','common','lawwatch','core','messages','check','gym','academy','wedding','lodging','dining','travel','prepay','labor','transport','rules'];
 (async()=>{
  try{
   py=await loadPyodide({indexURL:'https://cdn.jsdelivr.net/npm/pyodide@0.26.4/'});

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 from .common import RuleError, parse_date
+from .lawwatch import warnings_for
 
 VERIFY_LEVELS = ("원문 대조 완료", "2차 자료 교차 확인", "미확인")
 
@@ -91,6 +92,9 @@ def calculate(rule_id: str, inputs: dict, as_of=None) -> dict:
     out["규칙"] = {"id": v.rule_id, "이름": v.title, "검증": v.verified,
                   "시행일": v.effective_from.isoformat() if v.effective_from else "미확인",
                   "종료일": v.effective_to.isoformat() if v.effective_to else "현행"}
+    stale = warnings_for(v.rule_id, (parse_date(as_of) if as_of else date.today()).isoformat())
+    if stale:
+        out["재확인_필요"] = stale
     return out
 
 
