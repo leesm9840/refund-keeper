@@ -67,8 +67,9 @@ def ask(question: str, with_engine: bool = False):
             return msg, []
         # 추론 모델이 생각만 하고 본문을 비워 보내는 경우가 있다(gpt-oss-20b). 오답이 아니라 실패로 남겨 --resume 때 다시 묻는다.
         return (msg.get("content") or "").strip() or "[호출 실패: 빈 응답]", []
-    from tools_b import SYSTEM_B, TOOLS, run_tool
-    msgs = [{"role": "system", "content": SYSTEM_B}, {"role": "user", "content": question}]
+    from tools_b import SYSTEM_B, SYSTEM_B2, TOOLS, run_tool
+    sysb = SYSTEM_B2 if os.environ.get("LLM_PROMPT") == "b2" else SYSTEM_B
+    msgs = [{"role": "system", "content": sysb}, {"role": "user", "content": question}]
     calls = []
     for _ in range(5):
         msg = _post({"model": model, "temperature": 0, "messages": msgs, "tools": TOOLS, "tool_choice": "auto"})
@@ -141,6 +142,8 @@ def main():
     name = a.fake and f"fake-{a.fake}" or os.environ.get("LLM_MODEL", "model")
     if a.engine:
         name += "+engine"
+        if os.environ.get("LLM_PROMPT") == "b2":
+            name += "+b2"
     if a.questions != "questions.jsonl":
         name += "+" + a.questions.replace(".jsonl", "").replace("questions_", "")
     out = a.out or os.path.join(HERE, "results", f"{re.sub(r'[^A-Za-z0-9._-]', '_', name)}.jsonl")
@@ -167,7 +170,7 @@ def main():
             text, calls = ask(q["question"], a.engine)
             time.sleep(float(os.environ.get("LLM_SLEEP", "3")))
         got = parse(text, q["answer_type"])
-        rows.append({**q, "model": name, "answer_text": text, "tool_calls": calls, "condition": "B" if a.engine else "A", "parsed": got, "correct": got == q["gold"]})
+        rows.append({**q, "model": name, "answer_text": text, "tool_calls": calls, "condition": ("B2" if os.environ.get("LLM_PROMPT") == "b2" else "B") if a.engine else "A", "parsed": got, "correct": got == q["gold"]})
         save(out, rows + [d for k, d in done.items() if k not in {r["id"] for r in rows}])  # 중간에 멈춰도 남도록
         print(f"[{i}/{len(qs)}] {'O' if got == q['gold'] else 'X'} {q['id']} 정답={q['gold']} 답={got}")
         if text.startswith("[호출 실패"):
