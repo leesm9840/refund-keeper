@@ -21,8 +21,7 @@ button,input,select{font:inherit;color:inherit}
 </head>
 <body>
 <style>
-header{background:var(--navy);color:#fff;padding:26px 0 22px}
-:root[data-theme=dark] header,@media (prefers-color-scheme:dark){}
+header{background:light-dark(#16213e,#1b2747);color:#fff;padding:26px 0 22px}
 header h1{font:700 clamp(28px,5vw,44px)/1.1 "Noto Sans KR",sans-serif;margin:0 0 8px;color:#fff}
 header p{margin:0;color:#d5dcf0;max-width:62ch}
 .status{margin-top:14px;font-size:14px;color:#d5dcf0}
@@ -81,10 +80,10 @@ footer a{color:var(--ink2)}
 </style>
 <footer class="wrap">
 <p>공개된 법령·고시 기준을 그대로 계산한 결과이며 법률 자문이 아닙니다. 계약서에 더 유리한 약정이 있으면 그 약정이 우선할 수 있습니다. 입력값은 이 브라우저 안에서만 계산되고 어디에도 보내지지 않습니다.</p>
-<p>계산 엔진: <a href="https://github.com/leesm9840/refund-keeper">refund-keeper</a> (Apache-2.0) · 규칙 13개, 손계산 검증 사례와 시험 96개 통과</p>
+<p>계산 엔진: <a href="https://github.com/leesm9840/refund-keeper">refund-keeper</a> (Apache-2.0) · 규칙 13개, 손계산 검증 사례와 시험 104개 통과</p>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/pyodide@0.26.4/pyodide.js"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 <script>
 {
 const MONEY='money',INT='int',NUM='num',DATE='date',BOOL='bool',SEL='select';
@@ -204,13 +203,13 @@ function collect(){
   else o[x.k]=v}
  return o;
 }
-const fmt=v=>typeof v==='boolean'?(v?'예':'아니오'):typeof v==='number'?v.toLocaleString('ko-KR'):String(v);
+const fmt=(v,k)=>k&&/연도$/.test(k)?String(v):typeof v==='boolean'?(v?'예':'아니오'):typeof v==='number'?v.toLocaleString('ko-KR'):String(v);
 const MAIN=/^(기준환급액|환급액|반환액|돌려받을|위약금$|배상액|퇴직금|주휴수당|해고예고수당|연차일수|할부항변권대상|미달|월부족액)/;
 function show(r){
  const main=Object.entries(r).filter(([k,v])=>MAIN.test(k)&&(typeof v!=='object'));
  const skip=new Set(['근거','주의','안내','규칙','확인코드','기준묶음','엔진버전','입력','공제내역','다음단계']);
  const rest=Object.entries(r).filter(([k,v])=>!skip.has(k)&&!main.some(m=>m[0]===k));
- const kv=o=>`<dl class="kv">${Object.entries(o).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v)?v.map(x=>typeof x==='object'?Object.values(x).join(' · '):x).join(' / '):typeof v==='object'&&v?Object.entries(v).map(([a,b])=>a+': '+fmt(b)).join(', '):fmt(v))}</dd>`).join('')}</dl>`;
+ const kv=o=>`<dl class="kv">${Object.entries(o).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v)?v.map(x=>typeof x==='object'?Object.values(x).join(' · '):x).join(' / '):typeof v==='object'&&v?Object.entries(v).map(([a,b])=>a+': '+fmt(b,a)).join(', '):fmt(v,k))}</dd>`).join('')}</dl>`;
  let h=`<div class="res" role="status">`;
  h+=main.map(([k,v])=>`<div class="big"><span class="k">${esc(k)}</span><span class="v num">${esc(fmt(v))}${typeof v==='number'&&!/일수/.test(k)?'<span style="font-size:.5em"> 원</span>':''}</span></div>`).join('');
  h+=kv(Object.fromEntries(rest));
@@ -237,13 +236,14 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
 const FILES=['__init__','common','lawwatch','core','messages','check','gym','academy','wedding','lodging','dining','travel','prepay','labor','transport','rules'];
 (async()=>{
  try{
-  py=await loadPyodide({indexURL:'https://cdn.jsdelivr.net/npm/pyodide@0.26.4/'});
+  const slow=setTimeout(()=>{$('status').textContent='아직 불러오는 중입니다. 1분이 넘으면 새로고침해 주세요.'},25000);
+  py=await loadPyodide({indexURL:'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/'});
   py.FS.mkdir('/home/pyodide/engine');
   for(const f of FILES){const t=await (await fetch('../engine/'+f+'.py')).text();py.FS.writeFile('/home/pyodide/engine/'+f+'.py',t)}
   py.runPython('import sys\nsys.path.insert(0,"/home/pyodide")\nimport engine.rules');
   RULES=JSON.parse(py.runPython('import json\nfrom engine.core import list_rules\njson.dumps(list_rules(),ensure_ascii=False)'));
   $('status').innerHTML='<b>준비됨</b> · 규칙 '+new Set(RULES.map(r=>r.id)).size+'개 · 계산은 이 브라우저 안에서만 돌아갑니다';
-  nav();form('kr.consumer.gym.refund');
+  clearTimeout(slow);nav();form('kr.consumer.gym.refund');
  }catch(e){$('status').textContent='엔진을 불러오지 못했습니다: '+e.message}
 })();
 }
