@@ -55,14 +55,31 @@ def _post(body: dict):
     return "[호출 실패: 재시도 초과]"
 
 
-def ask(question: str, with_engine: bool = False):
-    """답 텍스트와 도구 호출 기록을 돌려준다."""
+RULE_MODULE = {"kr.consumer.bus.ticket_refund": "transport", "kr.consumer.travel.cancel": "travel",
+               "kr.consumer.wedding.cancel": "wedding", "kr.consumer.lodging.cancel": "lodging",
+               "kr.consumer.gym.refund": "gym", "kr.education.academy.refund": "academy",
+               "kr.consumer.dining.refund": "dining", "kr.labor.annual_leave.days": "labor",
+               "kr.labor.dismissal_notice.pay": "labor", "kr.labor.minimum_wage.check": "labor",
+               "kr.consumer.installment.defense": "prepay"}
+
+
+def rule_card(rule_id: str) -> str:
+    """조건 C: 그 문항에 맞는 규칙 요약(엔진 모듈 첫머리 설명)을 그대로 준다. 계산은 모델이 한다."""
+    import ast
+    root = os.path.dirname(os.path.dirname(HERE))
+    src = open(os.path.join(root, "engine", RULE_MODULE[rule_id] + ".py"), encoding="utf-8").read()
+    return ast.get_docstring(ast.parse(src)) or ""
+
+
+def ask(question: str, with_engine: bool = False, card: str = ""):
+    """답 텍스트와 도구 호출 기록을 돌려준다. card가 있으면 조건 C(규칙 요약 제공)."""
     if not all(os.environ.get(k) for k in ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL")):
         sys.exit("LLM_BASE_URL, LLM_API_KEY, LLM_MODEL 환경 변수를 먼저 넣어 주세요.")
     model = os.environ["LLM_MODEL"]
     if not with_engine:
+        system = SYSTEM + ("\n\n이 질문에 적용되는 기준의 요약입니다. 이 기준에 따라 직접 계산하세요.\n" + card if card else "")
         msg = _post({"model": model, "temperature": 0,
-                     "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]})
+                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": question}]})
         if isinstance(msg, str):
             return msg, []
         # 추론 모델이 생각만 하고 본문을 비워 보내는 경우가 있다(gpt-oss-20b). 오답이 아니라 실패로 남겨 --resume 때 다시 묻는다.
@@ -130,6 +147,7 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--questions", default="questions.jsonl", help="질문 파일(bench/llm 안). 숙박 명시판: questions_lodging_explicit.jsonl")
     ap.add_argument("--engine", action="store_true", help="조건 B: 모델이 계산 엔진을 도구로 쓴다")
+    ap.add_argument("--rulecard", action="store_true", help="조건 C: 그 문항의 규칙 요약을 주고 모델이 직접 계산한다")
     ap.add_argument("--resume", action="store_true", help="이전 결과 파일에서 호출에 실패한 문항만 다시 묻는다")
     ap.add_argument("--models", action="store_true", help="이 키로 쓸 수 있는 모델 이름만 보여 준다")
     a = ap.parse_args()
@@ -144,6 +162,8 @@ def main():
         name += "+engine"
         if os.environ.get("LLM_PROMPT") == "b2":
             name += "+b2"
+    if a.rulecard:
+        name += "+rulecard"
     if a.questions != "questions.jsonl":
         name += "+" + a.questions.replace(".jsonl", "").replace("questions_", "")
     out = a.out or os.path.join(HERE, "results", f"{re.sub(r'[^A-Za-z0-9._-]', '_', name)}.jsonl")
@@ -167,10 +187,10 @@ def main():
         elif a.fake == "zero":
             text = "정답: 0원"
         else:
-            text, calls = ask(q["question"], a.engine)
+            text, calls = ask(q["question"], a.engine, rule_card(q["rule"]) if a.rulecard else "")
             time.sleep(float(os.environ.get("LLM_SLEEP", "3")))
         got = parse(text, q["answer_type"])
-        rows.append({**q, "model": name, "answer_text": text, "tool_calls": calls, "condition": ("B2" if os.environ.get("LLM_PROMPT") == "b2" else "B") if a.engine else "A", "parsed": got, "correct": got == q["gold"]})
+        rows.append({**q, "model": name, "answer_text": text, "tool_calls": calls, "condition": ("B2" if os.environ.get("LLM_PROMPT") == "b2" else "B") if a.engine else ("C" if a.rulecard else "A"), "parsed": got, "correct": got == q["gold"]})
         save(out, rows + [d for k, d in done.items() if k not in {r["id"] for r in rows}])  # 중간에 멈춰도 남도록
         print(f"[{i}/{len(qs)}] {'O' if got == q['gold'] else 'X'} {q['id']} 정답={q['gold']} 답={got}")
         if text.startswith("[호출 실패"):
